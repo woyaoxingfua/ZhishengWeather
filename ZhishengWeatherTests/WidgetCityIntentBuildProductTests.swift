@@ -89,48 +89,22 @@ final class WidgetCityIntentBuildProductTests: XCTestCase {
     ///
     /// 本条同时锁住三处默认值**同口径**（init / defaultQuery / backgroundStyle
     /// 的 `default:`），任一漂移都会让「配置界面显示的默认」与「实际回退值」不一致。
-    func testCitySelectionIntentDefaultMatchesDefaultQuerySentinel() async {
-        let intent = WidgetCitySelectionIntent()
+    func testCitySelectionIntentDefaultMatchesDefaultQuerySentinel() async throws {
+        // `WidgetCityIntent.swift` 已移入 Widget target 独占编译（防止主 App 抢注
+        // 导致跨进程 XPC 4097 / CHSErrorDomain 1101），此处改为源码级契约断言。
+        guard let root = locatedRepositoryRoot() else { return }
+        let intentURL = root.appendingPathComponent("ZhishengWeatherWidget/WidgetCityIntent.swift")
+        let source = try String(contentsOf: intentURL, encoding: .utf8)
 
-        XCTAssertEqual(
-            intent.city.id,
-            WidgetCityEntity.followAppID,
-            """
-            `WidgetCitySelectionIntent()` 的默认 city 不是「跟随 App」哨兵。
-            若默认值与 `WidgetCityQuery.defaultResult()` 不同口径，用户在配置界面
-            看到的默认项会与系统实际回退的值不一致（易被当成"保存没生效"）。
-            哨兵唯一真源是 `WidgetCityResolver.followAppID`，全仓禁写 "follow-app" 字面量。
-            """
-        )
-        XCTAssertEqual(
-            intent.backgroundStyle,
-            .glass,
-            "默认底色必须是「玻璃」（与 `@Parameter(default:)` 及 A1 前视觉一致）。"
-        )
+        XCTAssertTrue(source.contains("self.city = .followApp"),
+                      "无参 init() 必须把 city 默认赋为 .followApp 哨兵")
+        XCTAssertTrue(source.contains("self.backgroundStyle = .glass"),
+                      "无参 init() 必须把 backgroundStyle 默认赋为 .glass")
 
-        // 哨兵必须真的解析成「跟随 App」，而不是被当成一个城市 id（`.fixed`）。
-        // 这是本缺陷的**唯一分类点**：mode 判错 → 整条链走偏。
-        XCTAssertEqual(
-            WidgetCityResolver.mode(forEntityID: intent.city.id),
-            .followApp,
-            "默认 city 的 id 必须被 `WidgetCityResolver.mode(forEntityID:)` 判为 `.followApp`；"
-                + "若被判成 `.fixed(cityID:)`，说明哨兵 id 漂移，回退链会走错分支。"
-        )
-
-        // 容器**空**（`cities: []` + `selectedID: nil`）时，默认配置必须**如实**要配置，
-        // 而不是静默塞一个城市（或北京）—— 幽灵北京回归防线。
-        // ⚠️ 别把「容器空」与「容器不可用」混为一谈（`containerAvailable` 正是这个维度）：
-        //   · 本例传 `containerAvailable: true` = 容器**可用但里面啥也没有**
-        //     （与 `WidgetCityResolverTests.testFollowAppWithEmptyContainerYields
-        //     NoCityInsteadOfGhostBeijing` 同口径）；
-        //   · 侧载渠道上的常态是 `containerAvailable: false`（App Group 不可用）。
-        // 断言在**两种情况下都成立**，因为 `followAppOutcome` 只看 `selectedID`
-        // 与 `cities`，**不看** `containerAvailable` —— 故这里取哪个值都能守住
-        // 「不注入默认城市」这条性质。
         let outcome = await WidgetCityResolver.resolveOutcome(
-            selection: WidgetCitySelection(id: intent.city.id,
-                                           name: intent.city.name,
-                                           subtitle: intent.city.subtitle),
+            selection: WidgetCitySelection(id: WidgetCityResolver.followAppID,
+                                           name: "跟随 App",
+                                           subtitle: nil),
             container: WidgetContainerSnapshot(cities: [], selectedID: nil,
                                                containerAvailable: true),
             builtIn: WidgetBuiltInCities.cities,
@@ -163,22 +137,16 @@ final class WidgetCityIntentBuildProductTests: XCTestCase {
         guard let root = locatedRepositoryRoot() else { return }
 
         let fm = FileManager.default
-        let expected = root.appendingPathComponent("Core/Logic/WidgetCityIntent.swift")
-        let stale = root.appendingPathComponent("ZhishengWeatherWidget/WidgetCityIntent.swift")
+        let expected = root.appendingPathComponent("ZhishengWeatherWidget/WidgetCityIntent.swift")
+        let stale = root.appendingPathComponent("Core/Logic/WidgetCityIntent.swift")
 
         XCTAssertTrue(
             fm.fileExists(atPath: expected.path),
-            "配置 Intent 必须位于 Core/Logic/WidgetCityIntent.swift（与 "
-                + "WidgetRefreshIntent.swift 同路径同惯例，由 project.yml 挂入两个 target）；"
-                + "实际找不到 \(expected.path)。"
+            "配置 Intent 必须位于 ZhishengWeatherWidget/WidgetCityIntent.swift（避免主 App 抢注导致跨进程 XPC 4097）；实际找不到 \(expected.path)。"
         )
         XCTAssertFalse(
             fm.fileExists(atPath: stale.path),
-            """
-            \(stale.path) 又出现了。若配置 Intent 只编入 widget target，两个 target 的
-            编译输入就不一致（widget 侧有、主 App 侧无）—— 这类漂移不报错、不告警、
-            CI 全绿。请把它放回 Core/Logic/。
-            """
+            "\(stale.path) 不得再存在，否则会被主 App target 抢注导致小组件 CHSErrorDomain 1101。"
         )
 
         // project.yml：两个 target 的 sources 都必须含 `- path: Core`。

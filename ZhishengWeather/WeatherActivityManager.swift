@@ -49,10 +49,7 @@ final class WeatherActivityManager {
     static let unavailableHint: String = "本安装/系统未开启实时活动，开关暂不可用"
 
     /// 能力可用时的说明文案（12 号次级文字）。
-    ///
-    /// 为什么必须写「自动更新尚未接线」：本轮只做手动启动/更新/结束，
-    /// 取数成功后自动刷新由后续接线完成。不写明，用户会以为开了就该自己变。
-    static let availableHint: String = "开启后在灵动岛/锁屏显示当前城市天气；取数后自动更新尚未接线，当前为手动启动"
+    static let availableHint: String = "开启后在灵动岛和锁屏显示当前城市实时天气，并在每次刷新时自动更新"
 
     /// 尚未启动活动却收到更新请求时的短句（UI 12 号红色展示）。
     static let notRunningMessage: String = "实时活动尚未启动，请先开启开关"
@@ -134,6 +131,49 @@ final class WeatherActivityManager {
         settings.isEnabled
     }
 
+    // MARK: - 缓存与预装（解决开关打开前未缓存快照导致空态）
+
+    /// 无条件缓存最近一次真实天气快照（不触发 ActivityKit 调用、不写诊断）。
+    /// 无论用户是否已打开「实时活动」开关，主 App 每次加载缓存或刷新成功后都应调用本方法，
+    /// 保证用户随时打开开关时能立刻带上真实的 4/4 字段启动。
+    func cacheLatest(snapshot: WeatherSnapshot, city: City) {
+        latestSnapshot = (snapshot, city)
+    }
+
+    /// 由当前缓存快照构造 `ContentState`（纯读取；无缓存返回 nil）。
+    func cachedContentState(unit: UnitPreference = UnitPreference()) -> WeatherActivityAttributes.ContentState? {
+        guard let (snapshot, city) = latestSnapshot else { return nil }
+        let timeZone = WeatherTimeFormatter.timeZone(for: city)
+        return WeatherActivityContentBuilder.buildContentState(
+            cityName: snapshot.location.name,
+            temperatureCelsius: snapshot.temperature,
+            weatherCode: snapshot.weatherCode,
+            isDay: snapshot.isDay,
+            updatedAt: snapshot.fetchedAt,
+            timeZone: timeZone,
+            unit: unit
+        )
+    }
+
+    /// 优先用已缓存的真实天气启动实时活动（4/4 字段一步到位）；
+    /// 若尚未取到过任何天气，才回落到空态启动并如实返回 `noDataToPushMessage`。
+    @discardableResult
+    func startWithLatest(fallbackUpdatedAtText: String? = nil,
+                         unit: UnitPreference = UnitPreference()) async -> String? {
+        if let content = cachedContentState(unit: unit) {
+            return await start(cityName: content.cityName,
+                               conditionText: content.conditionText,
+                               temperatureText: content.temperatureText,
+                               updatedAtText: content.updatedAtText)
+        }
+        let startError = await start(cityName: nil,
+                                     conditionText: nil,
+                                     temperatureText: nil,
+                                     updatedAtText: fallbackUpdatedAtText)
+        if let startError { return startError }
+        return await pushLatestIfRunning(unit: unit)
+    }
+
     // MARK: - 启动（幂等）
 
     /// 启动实时活动。
@@ -189,9 +229,10 @@ final class WeatherActivityManager {
         do {
             // pushType = nil：本特性不用推送驱动更新（无推送 entitlement，
             // 侧载渠道上更是死路），全部由 App 侧主动 update。
+            let content = ActivityContent(state: state, staleDate: nil)
             let activity = try Activity<WeatherActivityAttributes>.request(attributes: attributes,
-                                                                          contentState: state,
-                                                                          pushType: nil)
+                                                                           content: content,
+                                                                           pushType: nil)
             currentActivity = activity
             // 系统接受后才落偏好，保证「开关显示已开」==「设备上真有活动」。
             settings.setEnabled(true)
@@ -306,7 +347,8 @@ final class WeatherActivityManager {
                                       temperatureText: temperatureText,
                                       conditionText: conditionText,
                                       updatedAtText: updatedAtText)
-        await activity.update(using: state)
+        let content = ActivityContent(state: state, staleDate: nil)
+        await activity.update(content)
         // `Activity.update` 在 iOS 17 SDK 上是**非抛出**的 async，没有 error
         // 出口 —— 故这里只记成功，绝不伪造失败分支。附字段非空数。
         diagnostics.record(source: .liveActivity,

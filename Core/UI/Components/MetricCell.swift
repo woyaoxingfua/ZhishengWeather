@@ -17,33 +17,43 @@ struct MetricCell: View {
     /// 说明文案（如「风速」）。
     let caption: String
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Theme.accentSecondary)
-                .frame(width: 24)
+    @Environment(\.colorScheme) private var colorScheme
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value)
-                    .font(.system(size: Theme.FontSize.metric, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.25, green: 0.56, blue: 0.88))
                 Text(caption)
-                    .font(.system(size: Theme.FontSize.caption))
+                    .font(.system(size: Theme.FontSize.caption, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
+                Spacer(minLength: 0)
             }
 
-            Spacer(minLength: 0)
+            Text(value)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.primaryText)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
-        .padding(.horizontal, 12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .padding(.horizontal, 14)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(colorScheme == .dark
+                      ? Color.white.opacity(0.08)
+                      : Color.white.opacity(0.76))
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(colorScheme == .dark
+                        ? Color.white.opacity(0.12)
+                        : Color.white.opacity(0.88),
+                        lineWidth: 0.8)
         )
     }
 }

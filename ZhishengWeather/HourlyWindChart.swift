@@ -78,12 +78,7 @@ struct HourlyWindChart: View {
             HourlySeriesAxisRow(labels: axisLabels)
             footer
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     /// 标题（右上角标注当前单位）+ 图例（AC-C6 的可辨识性由**填充方式 + 图例**共同保证）。

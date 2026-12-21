@@ -181,12 +181,7 @@ struct TideCard: View {
             extremumFooter
             semanticsFooter
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     /// 标题：写「天文潮」，**不**写「潮高 / 水位」（语义边界，见文件头）。

@@ -281,6 +281,10 @@ final class WeatherViewModel {
         if let cached = store.loadSnapshot() {
             self.state = .loaded(cached)
             self.location = cached.location
+            // 同步给实时活动管理器缓存：即使冷启动离线立即打开开关，也有真实数据可展示。
+            if let selectedCity = directory.selectedCity {
+                self.activityManager.cacheLatest(snapshot: cached, city: selectedCity)
+            }
             // 会话缓存冷启动为空（AC-B16：不做跨启动持久化），此处不填充。
         }
     }
@@ -619,6 +623,9 @@ final class WeatherViewModel {
     ///   - snapshot: 主链路刚取回的快照（温度/天气码/更新时刻来源）。
     ///   - city: 本次取数目标城市（城市名 + 时区来源）。
     private func pushLiveActivity(for snapshot: WeatherSnapshot, city: City) async {
+        // 无条件先缓存真实天气：保证用户稍后在设置页打开开关时立刻就有 4/4 真实数据，
+        // 彻底根治「开启实时活动后一直显示 — / 暂无数据」的问题。
+        activityManager.cacheLatest(snapshot: snapshot, city: city)
         guard activityManager.isEnabled else { return }
         await activityManager.update(from: snapshot, city: city)
     }

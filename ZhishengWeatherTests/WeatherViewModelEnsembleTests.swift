@@ -93,7 +93,8 @@ final class WeatherViewModelEnsembleTests: XCTestCase {
                                 store: store,
                                 locationProvider: LocationProvider(),
                                 airService: StubAir(),
-                                ensembleService: ensemble)
+                                ensembleService: ensemble,
+                                alarmService: OfflineNmcAlarmStub())
     }
 
     /// 轮询等待条件成立（默认 2s）。

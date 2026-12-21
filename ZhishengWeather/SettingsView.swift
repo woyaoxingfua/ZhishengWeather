@@ -251,9 +251,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            // 三档外观：深色 / 浅色 / 跟随系统（默认跟随系统）。
-            // 写入即触发 RootView 重建视图树（切换即重绘，无需重启 App）。
-            Section("外观") {
+            // ① 外观与显示（清爽的一级入口）
+            Section("外观与显示") {
                 Picker("外观", selection: $appearanceSetting) {
                     Text("深色").tag(AppearanceSetting.dark)
                     Text("浅色").tag(AppearanceSetting.light)
@@ -262,21 +261,13 @@ struct SettingsView: View {
                 .onChange(of: appearanceSetting) { _, newValue in
                     appearance.set(newValue)
                 }
-            }
 
-            // 应用图标三档：磷光（默认）/ 清冷翡翠 / 终端雨字。
-            // 走 iOS 10.3+ 备用图标 API（setAlternateIconName）；
-            // 系统切换成功会弹**自己的**确认框，本页不再补提示。
-            // 文案单一真源：IconChoice.displayName（Core）。
-            Section("应用图标") {
                 Picker("应用图标", selection: $iconChoice) {
                     ForEach(IconChoice.allCases, id: \.self) { choice in
                         Text(choice.isDefault ? "\(choice.displayName)（默认）" : choice.displayName)
                             .tag(choice)
                     }
                 }
-                // 本安装因 LaunchServices 拒绝（-54）而不可用时，与其让用户点了静默失败，
-                // 不如直接不给点 + 如实说明（文案单一真源在 AppIconSwitcher）。
                 .disabled(iconUnavailable)
                 .onChange(of: iconChoice) { _, newValue in
                     switchIcon(to: newValue)
@@ -285,163 +276,34 @@ struct SettingsView: View {
                     Text(AppIconSwitcher.unavailableDueToRejectionHint)
                         .font(.system(size: 12))
                         .foregroundStyle(.red)
-                }
-                // 运行期诊断行（读设备事实，而非构建产物的假设）：用户截一张图
-                // 即可判定本安装是否保留备用图标声明——侧载重签裁 plist 时这里是「否」。
-                // 文案与判据的单一真源都在 AppIconSwitcher，视图只负责展示。
-                Text(iconSwitcher.diagnosticsSummary())
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                if !iconSwitcher.supportsAlternateIcons() {
+                } else if !iconSwitcher.supportsAlternateIcons() {
                     Text(AppIconSwitcher.declarationMissingHint)
                         .font(.system(size: 12))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.secondaryText)
                 }
                 if let iconErrorMessage {
                     Text(iconErrorMessage)
                         .font(.system(size: 12))
                         .foregroundStyle(.red)
                 }
-                // 持久化的最近一次结果：**退出设置页再回来仍然可读**，这是
-                // 「闪一下就没了」的失败唯一的留存处。
-                if let iconLastResult {
-                    diagnosticResultRow(iconLastResult)
+
+                NavigationLink {
+                    cardManagementPage
+                } label: {
+                    settingsNavRow(icon: "square.grid.2x2",
+                                   title: "主屏卡片管理",
+                                   detail: "开关与省流控制")
                 }
             }
 
-            // 实时活动（ActivityKit）：能力探测诚实降级。
-            // 能力不可用 → 开关**置灰**（绝不让用户点了没反应）+ 红色说明；
-            // 可用 → 12 号次级说明写清「自动更新尚未接线」。
-            // 所有文案的单一真源都在 WeatherActivityManager，本页只负责展示。
-            Section("实时活动") {
-                Toggle("显示实时活动", isOn: $liveActivityEnabled)
-                    // 能力不可用时禁用：与其让用户点了静默失败，不如直接不给点。
-                    .disabled(!activityManager.areActivitiesEnabled)
-                    .onChange(of: liveActivityEnabled) { _, newValue in
-                        toggleLiveActivity(newValue)
-                    }
-                if activityManager.areActivitiesEnabled {
-                    Text(WeatherActivityManager.availableHint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondaryText)
-                } else {
-                    Text(WeatherActivityManager.unavailableHint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.red)
-                }
-                if let liveActivityErrorMessage {
-                    Text(liveActivityErrorMessage)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.red)
-                }
-                // 持久化的最近一次结果（含失败时的 domain + code）。
-                if let liveActivityLastResult {
-                    diagnosticResultRow(liveActivityLastResult)
-                }
-            }
-
-            // 小组件自查（本轮新增）：一眼看清「共享容器能不能用」+
-            // 手动请求一次时间线重载，并如实说明本渠道上城市只能手动选。
-            Section("小组件自查") {
-                HStack {
-                    Text("共享容器")
-                    Spacer(minLength: 8)
-                    Text(sharedContainerAvailable ? "可用" : "不可用")
-                        .foregroundStyle(sharedContainerAvailable ? Theme.secondaryText : Color.red)
-                }
-                Button("重载小组件时间线") {
-                    requestWidgetTimelineReload()
-                }
-                if let widgetLastResult {
-                    diagnosticResultRow(widgetLastResult)
-                }
-                // 可诊断性：问系统「你到底登记了几个小组件实例」。
-                // 这是**主 App 能自己观察到**的事实，与Console 里的 timeline 日志
-                // 互补（后者在小组件进程内，主 App 读不到）。
-                Button("查询系统登记的小组件") {
-                    probeWidgetSystemRegistration()
-                }
-                if let widgetProbeResult {
-                    diagnosticResultRow(widgetProbeResult)
-                }
-                Text(sharedContainerAvailable ? Self.widgetContainerOKHint : Self.widgetManualCityHint)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                Text(Self.widgetTraceHint)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-
-            // 雷达纠偏模式（**调试开关**，故在设置页而非主屏）。
-            //
-            // ⚠️ 这一档的存在是因为 **R1 未经真机确认**：MapKit 是否自动对
-            // `MKTileOverlay` 施加 GCJ-02 偏移，本机无法判定。故做成三态开关，
-            // 由实测收敛，而不是把一个未确认的假设写死。
-            //
-            // 验收方法：北京天安门轮廓 / 上海黄浦江岸线对偏移，标准 < 50 m。
-            Section("雷达回波（调试）") {
-                Picker("GCJ-02 纠偏", selection: $radarCoordinateMode) {
-                    ForEach(CoordinateTransformMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-                .onChange(of: radarCoordinateMode) { _, newValue in
-                    RadarCoordinateModeStore.set(newValue)
-                }
-                Text(radarCoordinateMode.explanation)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                // 如实告知：默认档**未经真机验证**，以及境外城市的已知局限。
-                Text("默认档尚未真机验证。请在北京或上海对一次天安门轮廓 / "
-                     + "黄浦江岸线，偏移小于 50 m 才算收敛；两种纠偏不要同时开。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                if radarCoordinateMode.appliesCorrection {
-                    Text("注意：纠偏开启时，边界框内的部分境外城市（"
-                         + CoordinateTransform.knownOutOfChinaRegions.joined(separator: "、")
-                         + "）会被多偏。可切「关闭纠偏」对照。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-
-                // ── 像素级平移（本轮新增的 UI 入口）─────────────────────────
-                //
-                // ⚠️ 下面是 d715851 那套机制的**唯一**写入口。它以前一个调用点都没有，
-                // 导致真机上档位恒为 `.off`、平移分支永不执行（死代码）。
-                //
-                // 🔴 文案纪律：本节的标题 / 说明**必须如实**——
-                // 平移量通常不足 1 像素（@2x 最大 0.93 px，见 `PixelShiftMagnitudeTests`），
-                // 且纠偏**方向尚未验证**。故这里**绝不**许诺「开启后回波会对齐」这类
-                // 误导描述；`RadarPixelShiftTests.testNoModeNameClaimsCorrectionIsApplied`
-                // 会把「声称纠偏已生效」那类措辞钉成断言禁区（下方说明文字同样受约束）。
-                Picker("像素平移（实验）", selection: $radarPixelShiftMode) {
-                    ForEach(RadarPixelShiftMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-                .onChange(of: radarPixelShiftMode) { _, newValue in
-                    // 🔴 接线点：`RadarPixelShiftStore.set` 全仓唯一调用点。
-                    RadarPixelShiftStore.set(newValue)
-                }
-                // 当前读数：档位 + 该档实际会施加的平移量（设备像素），开/关立刻可见。
-                Text(pixelShiftReading)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("平移量通常不足 1 像素，真机效果需自行确认；纠偏方向尚未验证，"
-                     + "两个平移档互为对照。平移只改绘制，不改请求的瓦片。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-
-            Section("单位") {
+            // ② 单位与提醒
+            Section("单位与提醒") {
                 Picker("温度", selection: $temperatureUnit) {
                     Text("℃").tag("celsius")
                     Text("℉").tag("fahrenheit")
                 }
                 .onChange(of: temperatureUnit) { _, newValue in
                     UnitPreference.setTemperatureUnit(newValue)
-                    // 切单位：用最新单位把当前缓存天气重推一次（℉/℃ 切换时灵动岛温度符号要跟着变）。
                     Task {
                         await activityManager.pushLatestIfRunning()
                         liveActivityLastResult = diagnostics.latest(for: .liveActivity)
@@ -454,14 +316,12 @@ struct SettingsView: View {
                 }
                 .onChange(of: windSpeedUnit) { _, newValue in
                     UnitPreference.setWindSpeedUnit(newValue)
-                    // 切单位：重推当前天气（温度符号随偏好变化，需刷新灵动岛展示）。
                     Task {
                         await activityManager.pushLatestIfRunning()
                         liveActivityLastResult = diagnostics.latest(for: .liveActivity)
                     }
                 }
 
-                // D-2：气压单位独立设置（原版「温度/风速/气压」三档独立；走共享容器，Widget 同步）。
                 Picker("气压", selection: $pressureUnit) {
                     Text("hPa").tag("hpa")
                     Text("mmHg").tag("mmhg")
@@ -469,25 +329,122 @@ struct SettingsView: View {
                 }
                 .onChange(of: pressureUnit) { _, newValue in
                     UnitPreference.setPressureUnit(newValue)
-                    // 切单位：重推当前天气（温度符号随偏好变化，需刷新灵动岛展示）。
                     Task {
                         await activityManager.pushLatestIfRunning()
                         liveActivityLastResult = diagnostics.latest(for: .liveActivity)
                     }
                 }
+
+                Toggle("实时活动", isOn: $liveActivityEnabled)
+                    .disabled(!activityManager.areActivitiesEnabled)
+                    .onChange(of: liveActivityEnabled) { _, newValue in
+                        toggleLiveActivity(newValue)
+                    }
+                if let liveActivityErrorMessage {
+                    Text(liveActivityErrorMessage)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red)
+                } else if !activityManager.areActivitiesEnabled {
+                    Text(WeatherActivityManager.unavailableHint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondaryText)
+                }
             }
 
-            // 🔴 主屏附加卡片管理（2026-10-08 新增）。
-            //
-            // ⚠️ **与下方「多源管理」的区别**（别混淆）：
-            // · 这里管的是「**主屏上显不显示这张卡**」（纯UI 偏好）；
-            // · 那里管的是「这个**数据源**能不能取到数」（健康状态）。
-            // 一张卡可能"显示但无数据"（源挂了），也可能"隐藏但源是好的"
-            //（用户不想看）—— 两个维度**互不干涉**。
-            Section("主屏卡片") {
-                // ⚠️ 诚实说明：折叠态本轮**暂未接UI**（数据层已就绪，
-                // `CardVisibilityStore.collapsed()` 可用）。先让用户能关卡片，
-                // 折叠是下一步 —— 宁可少做，也不要做个半吊子的折叠交互。
+            // ③ 数据源与凭据
+            Section("数据源与凭据") {
+                HStack {
+                    Text("主天气源")
+                    Spacer(minLength: 8)
+                    Text(primarySourceDisplayName)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                if let lastUpdated {
+                    HStack {
+                        Text("最近更新")
+                        Spacer(minLength: 8)
+                        Text(WeatherTimeFormatter.string(from: lastUpdated,
+                                                         format: "MM-dd HH:mm",
+                                                         timeZone: timeZone))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                NavigationLink {
+                    qWeatherCredentialsPage
+                } label: {
+                    settingsNavRow(icon: "key",
+                                   title: "和风天气凭据",
+                                   detail: credentialStore.hasCompleteCredentials ? "已配置" : "未配置")
+                }
+                NavigationLink {
+                    multiSourceManagementPage
+                } label: {
+                    settingsNavRow(icon: "square.stack.3d.up",
+                                   title: "多源管理与用量",
+                                   detail: sourceStatusRows.isEmpty ? "查看状态" : "\(sourceStatusRows.count) 源")
+                }
+            }
+
+            // ④ 高级与诊断（将调试工具、小组件自查、链路健康、法务署名收纳进二级页）
+            Section("高级") {
+                NavigationLink {
+                    advancedDiagnosticsPage
+                } label: {
+                    settingsNavRow(icon: "wrench.and.screwdriver",
+                                   title: "高级诊断与调试",
+                                   detail: "小组件、雷达与数据署名")
+                }
+            }
+
+            // ⑤ 关于
+            Section("关于") {
+                HStack {
+                    Text("版本")
+                    Spacer(minLength: 8)
+                    Text(Self.appVersion)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Link(destination: URL(string: "https://github.com/woyaoxingfua/ZhishengWeather")!) {
+                    HStack {
+                        Text("开源仓库")
+                        Spacer(minLength: 8)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            }
+        }
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await loadLinkHealth()
+            reloadDiagnosticResults()
+            await loadSourceStatus()
+        }
+    }
+
+    // MARK: - 通用设置行
+
+    private func settingsNavRow(icon: String, title: String, detail: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color(red: 0.22, green: 0.56, blue: 0.90))
+                .frame(width: 22)
+            Text(title)
+            Spacer(minLength: 8)
+            Text(detail)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    // MARK: - 二级页 ①：主屏卡片管理
+
+    private var cardManagementPage: some View {
+        Form {
+            Section {
                 Text("关闭的卡片不会显示，也不会再发起网络请求。")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.secondaryText)
@@ -501,16 +458,7 @@ struct SettingsView: View {
                                 .foregroundStyle(Theme.secondaryText)
                         }
                         Spacer(minLength: 8)
-                        // 🔴 **不可隐藏的卡不给开关**（本仓当前 8 张全部可关，
-                        // 但保留这条分支以便将来加"必选卡"）。
                         if card.allowsHiding {
-                            // ⚠️ 标签**留空**：左侧已有大标题写卡名，这里再写一遍
-                            // 就重复了。**不用** `.labelsHidden()` 把标签藏起来 ——
-                            // 该修饰符在本仓**无既有用例**（`SatelliteCard` 里明确
-                            // 标注过「不用它，因为未核实」）。P-31：无编译器时
-                            // 「参考周围代码但没核实」是独立错误类，
-                            // 本仓已因此编造 API 四次 —— 空标签只是不显示文字，
-                            // 而 `Toggle` 本身是本仓**已验证使用过**的控件。
                             Toggle("", isOn: Binding(
                                 get: { !CardVisibilityStore.isHidden(card) },
                                 set: { _ in CardVisibilityStore.toggleHidden(card) }
@@ -530,39 +478,20 @@ struct SettingsView: View {
                 }
                 .font(.system(size: 13))
             }
+        }
+        .navigationTitle("主屏卡片管理")
+        .navigationBarTitleDisplayMode(.inline)
+    }
 
-            Section("数据源") {
-                HStack {
-                    Text("天气数据")
-                    Spacer(minLength: 8)
-                    Text(primarySourceDisplayName)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                if let lastUpdated {
-                    HStack {
-                        Text("最近更新")
-                        Spacer(minLength: 8)
-                        // D-4：按传入时区渲染（复用 WeatherTimeFormatter 的格式器缓存）。
-                        Text(WeatherTimeFormatter.string(from: lastUpdated,
-                                                         format: "MM-dd HH:mm",
-                                                         timeZone: timeZone))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                }
-            }
+    // MARK: - 二级页 ②：和风天气凭据配置
 
-            // ── 和风天气凭据（第九源· 需 Key）────────────────────────────
-            //位置：本「数据源」区之后、「数据状态」之前 —— 它是「数据源」的
-            // **配置入口**，紧邻其语义归属最紧。
-            //
-            // 🔴 纪律：**四个字段缺一不可**，任一为空/非法 → 如实显示
-            //   「未配置 API 凭据」，**绝不**静默换源、**绝不**伪造数据。
-            Section("和风天气凭据") {
+    private var qWeatherCredentialsPage: some View {
+        Form {
+            Section("凭据信息") {
                 Text(Self.credentialIntroHint)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.secondaryText)
 
-                //当前状态（读**注入的** store，非草稿）。
                 Text(credentialStore.hasCompleteCredentials
                      ? Self.credentialConfiguredHint
                      : Self.credentialMissingHint)
@@ -587,18 +516,11 @@ struct SettingsView: View {
                                 text: $credentialDraft.developerID,
                                 error: nil)
 
-                // 🔴 私钥用**多行 TextEditor**：PEM 天然是多行文本，
-                //   单行 SecureField 会把换行吞掉 → base64 解码失败，
-                //   而用户完全看不出错在哪（粘贴进来就已经坏了）。
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Ed25519 私钥（PEM）")
                         .font(.system(size: 13))
                     TextEditor(text: $credentialDraft.privateKeyPEM)
                         .font(.system(size: 12))
-                        // 🔴 `.textInputAutocapitalization(.never)` 不可省：
-                        //   自动大写会把 PEM 头尾 `BEGIN`/`END` 之外的
-                        //   base64 字母改成大写 → **base64 解码失败**，
-                        //   错误信息还只会说「解码失败」，极难定位。
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .frame(minHeight: 90)
@@ -606,7 +528,6 @@ struct SettingsView: View {
                             RoundedRectangle(cornerRadius: 6)
                                 .stroke(Theme.secondaryText.opacity(0.4), lineWidth: 1)
                         )
-                        // 与单行字段同一个重算入口（`credentialField` 走的是它）。
                         .onChange(of: credentialDraft.privateKeyPEM) { _, _ in
                             revalidateDraft()
                         }
@@ -620,8 +541,9 @@ struct SettingsView: View {
                 Text(Self.credentialPrivacyHint)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.secondaryText)
+            }
 
-                // 保存 / 清除。
+            Section("操作与验证") {
                 Button("保存凭据") { saveCredentials() }
                     .disabled(!credentialValidation.isValid)
                 Button("清除凭据") { clearCredentials() }
@@ -632,31 +554,26 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.secondaryText)
                 }
 
-                // ── 测试连接（**真实请求**，展示真实结果）─────────────────
                 Button(isProbing ? "测试中…" : "测试连接") {
                     Task { await probeConnection() }
                 }
                 .disabled(isProbing || !credentialValidation.isValid)
                 if let outcome = probeOutcome {
-                    // 🔴 `.noData` 与 `.unavailable` 在 `summary` 里是**两套文案**。
                     Text(outcome.summary)
                         .font(.system(size: 12))
                         .foregroundStyle(outcome.isSuccess ? .green : Theme.secondaryText)
                 }
             }
+        }
+        .navigationTitle("和风天气凭据")
+        .navigationBarTitleDisplayMode(.inline)
+    }
 
-            // D-5：数据链路健康面板。每条链路一行；记录器为空（尚未跑过任何链路）
-            // 时显示「从未尝试」，**不是**空屏。
-            Section("数据状态") {
-                ForEach(linkHealth) { record in
-                    linkHealthRow(record)
-                }
-            }
+    // MARK: - 二级页 ③：多源管理与用量
 
-            // D-C5：多源管理（ARCH §4.3 / §5 L3）。
-            // 逐源显示状态（在用 / 备用 / 已摘除·原因 EV-n / 未配置）+ 最近成功 + 今日用量，
-            // 并支持手动停用某源（停用只影响该源降级参与，不影响其余源、绝不换城市）。
-            Section("多源管理") {
+    private var multiSourceManagementPage: some View {
+        Form {
+            Section("数据源状态与今日用量") {
                 if sourceStatusRows.isEmpty {
                     Text("尚未尝试任何辅助数据源")
                         .font(.system(size: 12))
@@ -690,18 +607,12 @@ struct SettingsView: View {
                                 .foregroundStyle(Theme.secondaryText)
                         }
                         .font(.system(size: 12))
-                        // 占比条：**仅已接入计数的源**绘制（比例 = 本源 / 已接入源合计）。
-                        // ⚠️ 未接入的源**不画条、也不进分母** —— 画一条 0% 的条等于宣称
-                        // 「它占了 0%」，而真相是「它压根没参与计数」，那是另一回事。
                         if let share = SourceHealthTracker.usageShare(for: row,
                                                                      total: totalCountedUsage) {
                             ProgressView(value: share)
                                 .progressViewStyle(.linear)
                                 .tint(Theme.secondaryText)
                         }
-                        // 手动停用入口：对**每个参与自动摘除的源**生成（按描述符派生，
-                        // 不写死任何源 id）。停用只影响该源的降级参与，不换城市、
-                        // 不影响其余源。新增辅助源**自动**获得该入口（T10 §E9）。
                         if Self.participatesInAutoExclusion(row.id) {
                             Toggle("启用该数据源", isOn: Binding(
                                 get: { !disabledSourceIDs.contains(row.id) },
@@ -717,36 +628,114 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+        .navigationTitle("多源管理与用量")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loadSourceStatus() }
+    }
 
-            // 数据署名（CC BY 4.0 合规义务）。
-            //
-            // ⚠️ 这是**义务**不是装饰：Open-Meteo 官方定价页明文要求
-            // "This licence mandates giving appropriate credit and indicating any
-            // modifications made to the data."（CC BY 4.0）—— 署名与说明改动两项都强制。
-            //
-            // 放在设置页底部而非主屏：主屏是天气数字的舞台，塞一坨法务文案会干扰
-            // 「一眼看到今天多少度」这个核心任务。
-            //
-            // 文案与链接**全部**派生自 `DataAttribution`（Core），本页只负责渲染 ——
-            // 绝不另写一份，否则合规文案会与真源漂移，而漂移的合规文案等于没有。
+    // MARK: - 二级页 ④：高级诊断与调试
+
+    private var advancedDiagnosticsPage: some View {
+        Form {
+            Section("运行诊断") {
+                Text(iconSwitcher.diagnosticsSummary())
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                if let iconLastResult {
+                    diagnosticResultRow(iconLastResult)
+                }
+                if let liveActivityLastResult {
+                    diagnosticResultRow(liveActivityLastResult)
+                }
+            }
+
+            Section("小组件自查") {
+                HStack {
+                    Text("共享容器")
+                    Spacer(minLength: 8)
+                    Text(sharedContainerAvailable ? "可用" : "不可用")
+                        .foregroundStyle(sharedContainerAvailable ? Theme.secondaryText : Color.red)
+                }
+                Button("重载小组件时间线") {
+                    requestWidgetTimelineReload()
+                }
+                if let widgetLastResult {
+                    diagnosticResultRow(widgetLastResult)
+                }
+                Button("查询系统登记的小组件") {
+                    probeWidgetSystemRegistration()
+                }
+                if let widgetProbeResult {
+                    diagnosticResultRow(widgetProbeResult)
+                }
+                Text(sharedContainerAvailable ? Self.widgetContainerOKHint : Self.widgetManualCityHint)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                Text(Self.widgetTraceHint)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+
+            Section("雷达回波（调试）") {
+                Picker("GCJ-02 纠偏", selection: $radarCoordinateMode) {
+                    ForEach(CoordinateTransformMode.allCases, id: \.self) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .onChange(of: radarCoordinateMode) { _, newValue in
+                    RadarCoordinateModeStore.set(newValue)
+                }
+                Text(radarCoordinateMode.explanation)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                Text("默认档尚未真机验证。请在北京或上海对一次天安门轮廓 / "
+                     + "黄浦江岸线，偏移小于 50 m 才算收敛；两种纠偏不要同时开。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                if radarCoordinateMode.appliesCorrection {
+                    Text("注意：纠偏开启时，边界框内的部分境外城市（"
+                         + CoordinateTransform.knownOutOfChinaRegions.joined(separator: "、")
+                         + "）会被多偏。可切「关闭纠偏」对照。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+
+                Picker("像素平移（实验）", selection: $radarPixelShiftMode) {
+                    ForEach(RadarPixelShiftMode.allCases, id: \.self) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .onChange(of: radarPixelShiftMode) { _, newValue in
+                    RadarPixelShiftStore.set(newValue)
+                }
+                Text(pixelShiftReading)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("平移量通常不足 1 像素，真机效果需自行确认；纠偏方向尚未验证，"
+                     + "两个平移档互为对照。平移只改绘制，不改请求的瓦片。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+
+            Section("数据状态") {
+                ForEach(linkHealth) { record in
+                    linkHealthRow(record)
+                }
+            }
+
             Section("数据署名") {
-                // ① 统一声明：出处 + 许可 + **已做转换**（三者缺一即不满足 CC BY 4.0）。
                 Text(DataAttribution.unifiedStatement)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.secondaryText)
 
-                // ② 转换明细：逐条对应真实代码，不是笼统一句「数据经过处理」。
-                // 用 `id: \.self`（清单本身无重复项，见 DataAttributionTests），
-                // 避开 `enumerated()` 的元组解构闭包 —— 那种写法在 SwiftUI ForEach
-                // 里编译脆性偏高，而这里的收益仅是「多一个行号前缀」，不值得。
                 ForEach(DataAttribution.modificationCategories, id: \.self) { item in
                     Text("· " + item)
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.secondaryText)
                 }
 
-                // ③ 逐源列出 + **可点击**官网链接。
-                // 只显示网址字符串不满足 "giving credit" 的可追溯性，故用 `Link`。
                 ForEach(DataAttribution.allEntries) { entry in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -767,8 +756,6 @@ struct SettingsView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.secondaryText)
                         if let note = entry.note {
-                            // 如实备注（如 archive/ensemble「现状可用但官方矩阵不含」）。
-                            // 用橙色而非红色：这是**信息**不是错误。
                             Text(note)
                                 .font(.system(size: 12))
                                 .foregroundStyle(.orange)
@@ -776,7 +763,6 @@ struct SettingsView: View {
                     }
                 }
 
-                // ④ 许可全文链接（让用户能自行核对条款）。
                 if let licenseURL = DataAttribution.licenseURL {
                     Link(destination: licenseURL) {
                         HStack {
@@ -790,31 +776,12 @@ struct SettingsView: View {
                     }
                 }
             }
-
-            Section("关于") {
-                HStack {
-                    Text("版本")
-                    Spacer(minLength: 8)
-                    Text(Self.appVersion)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Link(destination: URL(string: "https://github.com/woyaoxingfua/ZhishengWeather")!) {
-                    HStack {
-                        Text("开源仓库")
-                        Spacer(minLength: 8)
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                }
-            }
         }
-        .navigationTitle("设置")
+        .navigationTitle("高级诊断与调试")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await loadLinkHealth()
             reloadDiagnosticResults()
-            await loadSourceStatus()
         }
     }
 
@@ -926,18 +893,9 @@ struct SettingsView: View {
     private func toggleLiveActivity(_ enabled: Bool) {
         Task { @MainActor in
             if enabled {
-                let startMessage = await activityManager.start(cityName: nil,
-                                                              conditionText: nil,
-                                                              updatedAtText: updatedAtText())
-                if let startMessage {
-                    // 启动本身失败（能力未开 / 系统拒绝）：如实展示短句，开关回滚。
-                    liveActivityErrorMessage = startMessage
-                } else {
-                    // 启动成功：立刻把当前已缓存的天气推进去（若已有取数结果），
-                    // 否则灵动岛会一直空着。无数据则 pushLatestIfRunning 给出提示。
-                    let pushMessage = await activityManager.pushLatestIfRunning()
-                    liveActivityErrorMessage = pushMessage
-                }
+                // 优先直接用管理器缓存的真实天气启动（4/4 字段一步到位，避免先启空壳活动）。
+                let message = await activityManager.startWithLatest(fallbackUpdatedAtText: updatedAtText())
+                liveActivityErrorMessage = message
                 // 设备事实优先：启动失败时回滚开关（管理器未写偏好）。
                 liveActivityEnabled = activityManager.isEnabled
             } else {

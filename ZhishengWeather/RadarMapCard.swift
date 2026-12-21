@@ -690,12 +690,7 @@ struct RadarMapCard: View {
                 delayNote(timeline)
             }
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     // MARK: - 🔴 缩放上限提示（如实告知"为什么到头了"）
@@ -825,7 +820,7 @@ struct RadarMapCard: View {
     // MARK: - 地图区（**四态都不为空**）
 
     private var mapArea: some View {
-        ZStack(alignment: .bottomLeading) {
+        ZStack(alignment: .topLeading) {
             // ⚠️ **四态都渲染地图**（含 `.radarUnavailable`）——
             // 硬要求：地图页仍可进，**绝不允许**空白页 / 无限转圈。
             // 非 `.radar` 态只是**不叠回波层**（`currentFramePath` 返回 nil），
@@ -860,24 +855,24 @@ struct RadarMapCard: View {
                 }
             }
             .frame(height: mapHeight)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            // 降级态说明放**左上角**：署名固定占左下角（许可硬要求），
-            // 两者同角会互相压字（降级态恰好是最需要看清说明的时候）。
-            if let overlayText = degradedOverlayText {
-                Text(overlayText)
-                    .font(.system(size: Theme.FontSize.footnote))
-                    .foregroundStyle(Theme.secondaryText)
+            // 署名放左上角清爽胶囊，避免压住 MapKit 左下角「法律信息」与右下角「高德地图」水印。
+            VStack(alignment: .leading, spacing: 6) {
+                attribution
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+                    .padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+                if let overlayText = degradedOverlayText {
+                    Text(overlayText)
+                        .font(.system(size: Theme.FontSize.footnote))
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
             }
-
-            // 署名（许可硬要求：固定在**左下角**、底图之上）。
-            attribution
-                .padding(8)
+            .padding(8)
         }
     }
 

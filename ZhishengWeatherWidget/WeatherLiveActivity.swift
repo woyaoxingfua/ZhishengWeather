@@ -113,20 +113,26 @@ struct WeatherLiveActivityContent {
 
 // MARK: - 锁屏横幅
 
-/// 锁屏横幅视图：左「城市名 + 现象」，右「温度大字」，底部一行更新时间。
+/// 锁屏横幅视图：现代简洁层次——左「城市名 + 现象 + 更新时间」，右「等宽醒目大温度」。
 struct WeatherLiveActivityLockScreenView: View {
 
     let content: WeatherLiveActivityContent
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(content.cityName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "cloud.sun.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.24))
+                    Text(content.cityName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
+                }
 
                 Text(content.conditionText)
-                    .font(.system(size: 13))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.primary.opacity(0.88))
                     .lineLimit(1)
 
                 Text(content.updatedAtLine)
@@ -138,12 +144,13 @@ struct WeatherLiveActivityLockScreenView: View {
             Spacer(minLength: 0)
 
             Text(content.temperatureText)
-                .font(.system(size: 30, weight: .bold))
+                .font(.system(size: 38, weight: .light))
+                .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
     }
 }
 
@@ -157,13 +164,15 @@ struct WeatherLiveActivityExpandedLeadingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(content.cityName)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .lineLimit(1)
 
             Text(content.conditionText)
-                .font(.system(size: 12))
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
+        .padding(.leading, 4)
     }
 }
 
@@ -175,10 +184,12 @@ struct WeatherLiveActivityExpandedTrailingView: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
             Text(content.temperatureText)
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 28, weight: .light))
+                .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
         }
+        .padding(.trailing, 4)
     }
 }
 
@@ -188,7 +199,10 @@ struct WeatherLiveActivityExpandedBottomView: View {
     let content: WeatherLiveActivityContent
 
     var body: some View {
-        HStack(alignment: .center, spacing: 4) {
+        HStack(alignment: .center, spacing: 5) {
+            Image(systemName: "clock")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
             Text(content.updatedAtLine)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
@@ -196,6 +210,7 @@ struct WeatherLiveActivityExpandedBottomView: View {
 
             Spacer(minLength: 0)
         }
+        .padding(.horizontal, 4)
     }
 }
 
@@ -208,7 +223,8 @@ struct WeatherLiveActivityCompactLeadingView: View {
 
     var body: some View {
         Text(content.temperatureText)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
+            .monospacedDigit()
             .lineLimit(1)
     }
 }
@@ -220,7 +236,8 @@ struct WeatherLiveActivityCompactTrailingView: View {
 
     var body: some View {
         Text(content.conditionText)
-            .font(.system(size: 12))
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color(red: 0.45, green: 0.78, blue: 1.0))
             .lineLimit(1)
     }
 }
@@ -233,6 +250,7 @@ struct WeatherLiveActivityMinimalView: View {
     var body: some View {
         Text(content.temperatureText)
             .font(.system(size: 11, weight: .semibold))
+            .monospacedDigit()
             .minimumScaleFactor(0.7)
             .lineLimit(1)
     }

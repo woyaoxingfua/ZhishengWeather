@@ -19,6 +19,7 @@ import WidgetKit
 struct SmallWeatherView: View {
 
     let entry: WeatherEntry
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -63,9 +64,13 @@ struct SmallWeatherView: View {
                     .minimumScaleFactor(0.7)
             }
         }
-        .padding(12)
+        .padding(4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .widgetBackground { entry.backgroundStyle.backgroundView }
+        .widgetBackground {
+            entry.backgroundStyle.backgroundView(weatherCode: weatherCode,
+                                                 isDay: isDay,
+                                                 colorScheme: colorScheme)
+        }
         // ⚠️ 必须 `.unredacted()`：系统占位渲染会套一层
         // `redacted(reason: .placeholder)`，把整棵内容树涂成点阵方块 ——
         // 连「未选择城市」这类 `WidgetCopy` 文案都看不见，导致此前两次误判根因。

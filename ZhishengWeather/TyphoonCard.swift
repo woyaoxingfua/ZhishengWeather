@@ -48,14 +48,7 @@ struct TyphoonCard: View {
                 content
             }
         }
-        .padding(12)
-        .background(Theme.surface,
-                    in: RoundedRectangle(cornerRadius: Theme.cornerRadius,
-                                         style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     // MARK: - 头部

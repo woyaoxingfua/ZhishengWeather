@@ -143,10 +143,7 @@ struct HistoricalWeatherView: View {
             }
             .frame(width: 76, alignment: .trailing)
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 12)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .weatherGlassCard(cornerRadius: 16, padding: 12)
     }
 
     /// 7 日内温度极值（条形标尺）。

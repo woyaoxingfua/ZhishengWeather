@@ -81,15 +81,19 @@ struct DailyForecastRow: View {
             Spacer(minLength: 8)
 
             Text(precipitationText(for: day))
-                .font(.system(size: Theme.FontSize.caption))
-                .foregroundStyle(day.precipitationProbability == nil
-                                 ? Theme.secondaryText
-                                 : Theme.accentSecondary)
+                .font(.system(size: Theme.FontSize.caption,
+                              weight: (day.precipitationProbability ?? 0) >= 50 ? .semibold : .regular))
+                .foregroundStyle((day.precipitationProbability ?? 0) >= 20
+                                 ? Color(red: 0.22, green: 0.60, blue: 0.96)
+                                 : Theme.secondaryText.opacity(0.65))
+                .monospacedDigit()
                 .lineLimit(1)
 
             Text(temperatureText(for: day))
                 .font(.system(size: Theme.FontSize.caption, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
+                .monospacedDigit()
+                .frame(minWidth: 56, alignment: .trailing)
         }
     }
 

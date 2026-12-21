@@ -270,8 +270,10 @@ struct WidgetCitySelectionIntent: WidgetConfigurationIntent {
     ///
     /// ⚠️ 既然默认值已由 `init()` 提供，就**不要再依赖 `defaultResult()`
     /// 来兜读回** —— 二者只是恰好同值，不是同一机制（详见 `init()` 的注释）。
+    /// 可选（符合 Apple `WidgetConfigurationIntent` 对 `@Parameter` 类型的要求，
+    /// 消除编译器警告）；默认值仍由下方无参 `init()` 赋为 `.followApp` 哨兵。
     @Parameter(title: "城市")
-    var city: WidgetCityEntity
+    var city: WidgetCityEntity?
 
     /// 底色三档（A3-5，AC-A3-11）：透明 / 玻璃 / 不透明。
     /// 系统按 per-instance 持久化；默认"玻璃"（与 A1 前视觉一致）。
@@ -326,6 +328,6 @@ enum WidgetBackgroundStyle: String, AppEnum, CaseIterable, Sendable {
     static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "底色")
 
     static var caseDisplayRepresentations: [WidgetBackgroundStyle: DisplayRepresentation] {
-        [.transparent: "透明", .glass: "玻璃", .opaque: "不透明"]
+        [.transparent: "柔光磨砂", .glass: "天空渐变", .opaque: "纯净实底"]
     }
 }

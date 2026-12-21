@@ -127,10 +127,8 @@ struct UVIndexCard: View {
                 extraRows
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     /// 标题行：卡名 + 当前 UV 大字 + 等级名（无实况值 → 大字位显示 "--"）。

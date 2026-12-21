@@ -108,12 +108,7 @@ struct DaylightCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     /// 昼长行：极昼/极夜 → 如实文案；否则 → 「昼长 X 小时 Y 分」。

@@ -29,17 +29,18 @@ struct YesterdayComparisonSection: View {
         if let yesterday {
             HStack(spacing: 8) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.accentSecondary)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.22, green: 0.56, blue: 0.90))
 
                 Text(text(yesterday))
-                    .font(.system(size: Theme.FontSize.caption))
+                    .font(.system(size: Theme.FontSize.caption, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
                 Spacer(minLength: 0)
             }
+            .weatherGlassCard(cornerRadius: 14, padding: 10)
             .accessibilityElement(children: .combine)
         }
     }

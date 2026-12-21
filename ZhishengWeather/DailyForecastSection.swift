@@ -77,6 +77,7 @@ struct DailyForecastSection: View {
             header
             rows
         }
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
         // P1-C 修复：数据条数变化时，若当前档位已超出可调范围（tags 动态裁剪后旧选择失效），
         // 夹紧到最大可用档位，避免 picker 选中项越界 / 残留高挡位。
         .onChange(of: daily.count) { _, newCount in
@@ -111,9 +112,13 @@ struct DailyForecastSection: View {
                                        timeZone: timeZone)
                     }
                 } label: {
-                    Text("15 天")
-                        .font(.system(size: Theme.FontSize.caption, weight: .medium))
-                        .foregroundStyle(Theme.accent)
+                    HStack(spacing: 2) {
+                        Text("详情")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .font(.system(size: Theme.FontSize.caption, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
                 }
                 .accessibilityLabel("查看 15 天预报")
             }

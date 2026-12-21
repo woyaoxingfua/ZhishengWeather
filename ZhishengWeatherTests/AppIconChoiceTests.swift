@@ -108,9 +108,9 @@ final class AppIconChoiceTests: XCTestCase {
 
     /// 显示名与资源名对照表锁定（改动即测试红，防止两处漂移）。
     func testDisplayNames() {
-        XCTAssertEqual(IconChoice.phosphor.displayName, "磷光")
-        XCTAssertEqual(IconChoice.jade.displayName, "清冷翡翠")
-        XCTAssertEqual(IconChoice.rain.displayName, "终端雨字")
+        XCTAssertEqual(IconChoice.phosphor.displayName, "晴空")
+        XCTAssertEqual(IconChoice.jade.displayName, "星夜")
+        XCTAssertEqual(IconChoice.rain.displayName, "细雨")
     }
 
     /// 只有默认档标注 isDefault。

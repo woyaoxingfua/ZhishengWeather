@@ -50,6 +50,12 @@ struct ContentView: View {
     /// 场景生命周期（用于「切后台时把导航栈落盘」）。
     @Environment(\.scenePhase) private var scenePhase
 
+    /// 当前生效的深浅外观（驱动动态天空氛围背景）。
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// 当前选中的看天气视角（实况 / 多源 / 雷达 / 观测），持久化在 App 本地。
+    @State private var selectedMode: WeatherViewMode = WeatherViewMode.load()
+
     /// 来源标注协调器（接线点 (b)：拉辅助源 + 逐字段合并 + 写归属）。
     /// 由下方 `.task(id: 城市 id)` 驱动，复用既有刷新节拍，不引入第二刷新生命周期。
     @StateObject private var attributionCoordinator = SourceAttributionCoordinator()
@@ -141,7 +147,10 @@ struct ContentView: View {
 
         return NavigationStack(path: $navigation) {
             ZStack {
-                Theme.background.ignoresSafeArea()
+                let sky = currentAtmosphere
+                WeatherAtmosphereBackground(weatherCode: sky.code,
+                                            isDay: sky.isDay,
+                                            colorScheme: colorScheme)
                 content
             }
             // 自定义顶部栏（F-B：城市名变按钮），隐藏系统导航条。
@@ -426,231 +435,454 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - 动态天空背景参数
+
+    /// 当前用于背景氛围的天气码与昼夜（无快照时取柔和晴空默认值）。
+    private var currentAtmosphere: (code: Int, isDay: Bool) {
+        switch viewModel.state {
+        case .loaded(let snapshot):
+            return (snapshot.weatherCode, snapshot.isDay)
+        case .failed(let cached, _):
+            if let cached { return (cached.weatherCode, cached.isDay) }
+            return (-1, true)
+        case .loading:
+            return (-1, true)
+        }
+    }
+
     // MARK: - 主滚动视图
 
     private func mainScroll(snapshot: WeatherSnapshot,
                             footerText: String,
                             footerHighlighted: Bool) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 topBar(snapshot: snapshot)
-                // D-5：主屏陈旧提示 —— 共享容器里的主载荷已超过新鲜度窗口时给出**弱**提示，
-                // 便于真机判断主屏/小组件显示的是否为过期数据（复用主循环同一 freshnessWindow，
-                // 不新增第二个数字）。无载荷 / 未过期 → 不渲染。
+
+                // 四大看天气视角切换条（实况 / 多源 / 雷达 / 观测）
+                WeatherModeBar(selection: $selectedMode)
+
+                // 顶部轻提示区（仅在异常/陈旧时出现，平时完全不占空间）
                 if viewModel.isCachedPayloadStale {
-                    Text("缓存数据可能已过期（超过 \(Int(viewModel.freshnessWindowInterval / 60)) 分钟未更新）")
-                        .font(.system(size: Theme.FontSize.footnote))
-                        .foregroundStyle(Theme.accentSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    noticeRow("缓存数据可能已过期（超过 \(Int(viewModel.freshnessWindowInterval / 60)) 分钟未更新）")
                 }
-                // 本轮（可诊断性）：定位 / 共享容器两类「应用级」问题不再静默——
-                // 文案由 VM 从 Core 的 FaultDomain 单一真源投影而来（视图不拼错误句）。
-                // nil = 正常 → 不渲染。
                 if let notice = viewModel.locationNotice {
                     noticeRow(notice)
                 }
                 if let issue = viewModel.storageIssue {
                     noticeRow(issue)
                 }
-                heroSection(snapshot: snapshot)
-                // A2-2：一句话摘要（Hero 温度下一行；nil → 整行隐藏，AC-A2-8）。
-                // 摘要与 Hero 同源展示，不参与模块排序（归组 Hero）。
-                if let summary = WeatherSummaryEngine.summary(for: snapshot) {
-                    Text(summary)
-                        .font(.system(size: Theme.FontSize.caption, weight: .medium))
-                        .foregroundStyle(Theme.accentSecondary)
+
+                // ── 按所选视角呈现不同维度的天气体验 ──
+                switch selectedMode {
+                case .overview:
+                    overviewContent(snapshot: snapshot)
+                case .multiSource:
+                    multiSourceContent(snapshot: snapshot)
+                case .radar:
+                    radarContent(snapshot: snapshot)
+                case .pro:
+                    proContent(snapshot: snapshot)
                 }
-                // 集合预报不确定性区（新增第三链路；固定区块，**不**参与 HomeSection 排序，
-                // 以免改动已持久化的区块顺序）。无可用集合 / 不归属当前城市 / 取数失败 →
-                // displayedEnsemble 或 evidence 为 nil → 整块不渲染（失败隔离，绝不触碰主 state）。
-                // 成员数来自数据（evidence.memberCount），绝不硬编码 30。
-                if let forecast = viewModel.displayedEnsemble,
-                   let evidence = EnsembleProbabilityEngine.evidence(for: forecast) {
-                    EnsembleUncertaintyCard(evidence: evidence,
-                                            timeZone: viewModel.selectedTimeZone)
-                } else if case .failed(let message) = viewModel.ensembleState {
-                    // 本轮：集合链路**取数失败**时，屏上如实说明「该链路失败」，
-                    // 而不是整块静默消失（其余链路数据不受影响，失败隔离纪律不变）。
-                    noticeRow("集合预报暂不可用：\(message)")
-                }
-                // B1-2：短时降水卡（未来约 2 小时 · 15 分钟粒度 · 由逐小时插值·非实况外推）。
-                // 干窗 / 无数据 → 整卡隐藏（沿用原 Android 行为，AC-B1-8/B1-9）；
-                // 时刻按选中城市时区渲染（D-4 一致）。数据来自既有无新增请求的 forecast。
-                if let minutely = snapshot.minutely15,
-                   MinutelyPrecipitationEngine.hasPrecipitation(minutely) {
-                    MinutelyPrecipitationCard(points: minutely,
-                                              timeZone: viewModel.selectedTimeZone)
-                }
-                // 降水雷达卡（第四链路 · RainViewer）。
-                //
-                // **插入位置**：紧跟「短时降水卡」之后、「可排序区块」之前。
-                // 理由（三条）：
-                //  ① 语义相邻 —— 短时降水是"未来 2 小时模型概率"，雷达是"过去 2 小时
-                //     实况回波"，两者是同一时间轴的正反面，放一起用户能连续读；
-                //  ② 短时降水卡是**干窗即隐藏**的（AC-B1-8），所以雷达卡不能挂在它
-                //     内部（否则无雨时雷达也跟着消失 —— 而"无雨"恰恰是用户最想确认
-                //     "确实没下"的时候）。挂在它之后 = 干窗时雷达照常显示；
-                //  ③ **不占用 `HomeSection`**（不参与排序/隐藏）—— 与
-                //     `EnsembleUncertaintyCard` 同款做法。加新 case 会让老用户的
-                //     持久化顺序把它补到尾部，且用户没主动要求过它可排序。
-                //
-                // 四态（`.radar` / `.forecast` / `.radarUnavailable`）**全部**由
-                // `RadarCardModel` 派生并渲染，**绝无空白地图页**。
-                // 🔴 可见性由 `CardVisibilityStore` 决定（用户可关掉这张卡 → 顺带不取数）
-if !CardVisibilityStore.isHidden(.radar) {
-                    RadarMapCard(model: radarModel,
-                                 timeZone: viewModel.selectedTimeZone)
-                }
-                // P2 · AC-B17c：UV 指数卡（当前档位 + 防晒建议 + 当日峰值与峰值时刻）。
-                //
-                // **插入位置**：与「短时降水卡」「空气质量卡」同级，固定区块，
-                // 位于 `ForEach(orderedVisibleSections)` **之前**（理由同 `RadarMapCard`：
-                // 不占用 `HomeSection`，避免老用户持久化顺序把它补到尾部）。
-                //
-                // 隐藏判据全在卡内（当前 UV 与峰值**都**无 → `EmptyView`），
-                // 故这里**无条件**挂载——与 `RadarMapCard` 同款（由卡内四态自行决定渲染）。
-                // 分级与文案由 Core `UVIndexGuide` 单一真源给出，本文件不拼字符串。
-                if !CardVisibilityStore.isHidden(.uv) {
-                    UVIndexCard(points: snapshot.hourly,
-                                currentUV: snapshot.uvIndex,
-                                dailyPeakFallback: snapshot.daily?.first?.uvIndexMax,
-                                timeZone: viewModel.selectedTimeZone)
-                }
-                // 官方预警卡（第六源 · 中国气象局 NMC）。
-                //
-                // **插入位置**：UV 卡之后、可排序区块 `ForEach(orderedVisibleSections)`
-                // **之前**（与 `UVIndexCard` / `RadarMapCard` 同款：不占用
-                // `HomeSection`，避免老用户持久化顺序把它补到尾部）。
-                //
-                // ⚠️ **四态由VM 派生，本文件不做任何判定**：
-                //   · `.none`（真的没预警）→ 卡内 `EmptyView`，不留空白；
-                //   · `.active` / `.stale` / `.unavailable` → 卡内各有可见输出。
-                // ⚠️ **`displayedOfficialWarning` 为 nil 时不渲染** —— nil 表示
-                //   **从未取数**（不是"没有预警"）。绝不能把 nil 当成 `.none`：
-                //   那会在真正有红色预警时让卡片静默消失（本仓明令禁止的静默兜底）。
-                // `now` 由 `TimelineView` 外的 `snapshot.fetchedAt` 提供
-                //   （卡片本身不读 `Date()`）。
-                if !CardVisibilityStore.isHidden(.warning) {
-                    if let warningState = viewModel.displayedOfficialWarning {
-                        OfficialWarningCard(state: warningState,
-                                           now: snapshot.fetchedAt,
-                                           timeZone: viewModel.selectedTimeZone)
-                    }
-                }
-                // 台风卡（第七链路· 中央气象台台风网）。
-                //
-                // **插入位置**：官方预警卡之后、可排序区块 `ForEach(orderedVisibleSections)`
-                // **之前**（与 `RadarMapCard` / `UVIndexCard` / `OfficialWarningCard` 同款：
-                // **不占用 `HomeSection`**，避免老用户持久化顺序把它补到尾部）。
-                //
-                // ⚠️ **无条件挂载**：四态（`.idle` / `.none` / `.active` / `.unavailable`）
-                // 由 `TyphoonCardModel` 派生，卡内**各自**渲染可见内容 ——
-                // 尤其「当前无活跃台风」是**如实显示的文字**，绝不留空白页。
-                //
-                // ⚠️ **加载只做一次**：用 `.task`（**不绑任何 id**）——
-                // 台风是**全App 唯一**的一条链路，既不随城市切换而变，
-                // 也不随快照刷新而变；绑`id:` 会让它在切城时无谓重取。
-                // 卡内年份选择器是**另一条**入口（用户主动切年份才重取）。
-                if !CardVisibilityStore.isHidden(.typhoon) {
-                    TyphoonCard(model: typhoonModel,
-                                currentYear: currentYearValue)
-                        .task {
-                            // 仅在**尚未取过数**时拉一次（`.idle` 判据）。
-                            guard case .idle = typhoonModel.state else { return }
-                            await typhoonModel.load(year: nil)
-                        }
-                }
-                // 卫星云图卡（风云四号真彩 · 独立失败域）。
-                //
-                // **插入位置**：台风卡之后、可排序区块 `ForEach(orderedVisibleSections)`
-                // **之前**（与 `RadarMapCard` / `UVIndexCard` / `OfficialWarningCard` /
-                // `TyphoonCard` 同款：**不占用 `HomeSection`**，避免老用户持久化顺序
-                // 把它补到尾部）。
-                //
-                // ⚠️ **无条件挂载**：四态（未开启 / 加载中 / 已加载 / 取不到）由
-                // `SatelliteCardModel` 派生，卡内**各自**渲染可见内容 ——
-                // 尤其「取不到」的**原因文案分类**（未找到时次 / 不是图片 /
-                // 该时次为空白）是三类不同的事实，**绝不含糊成一句"加载失败"**。
-                //
-                // ⚠️ **加载触发在卡内**（`.task(id: isEnabled)`）：云图**默认关闭**
-                // （整幅亚洲区域位图会完全遮住地图底图，理由见
-                // `SatelliteCardModel.isEnabled`），故未开启时**一个请求都不发**；
-                // 用户拨开开关才取数。本文件**不调** `satelliteModel.load(...)`。
-                if !CardVisibilityStore.isHidden(.satellite) {
-                    SatelliteCard(model: satelliteModel,
-                                  timeZone: viewModel.selectedTimeZone)
-                }
-                // 河道流量卡（第五源 Open-Meteo Flood · 独立失败域）。
-                //
-                // **插入位置**：卫星云图卡之后、可排序区块**之前**（同上款：
-                // **不占用 `HomeSection`**）。
-                //
-                // ⚠️ **无条件挂载**：四态（`.idle` / `.noData` / `.available` /
-                // `.unavailable`）由 `FloodCardModel` 派生，卡内各自渲染可见内容。
-                // 特别地 **`.noData`（这一带没有河道数据）与 `.unavailable`（取不到）
-                // 是两套不同的文案** —— 混用会把"正常地理事实"说成"产品坏了"。
-                //
-                // ⚠️ **无坐标判据**：实测内陆城市同样有值（北京、拉萨），
-                // 故不按"是否沿海"过滤（那会错杀真实数据）。
-                if !CardVisibilityStore.isHidden(.flood) {
-                    FloodCard(model: floodModel,
-                              timeZone: viewModel.selectedTimeZone)
-                }
-                // 地震卡（第十源 USGS地震 · 免 Key· 独立失败域）。
-                //
-                // **插入位置**：河道流量卡之后、可排序区块**之前**（同上款：
-                // **不占用 `HomeSection`**）。
-                //
-                // ⚠️ **无条件挂载**：四态（`.idle` / `.none` / `.available` /
-                // `.unavailable`）由 `EarthquakeCardModel` 派生，卡内各自渲染。
-                // 🔴 **`.none` 与 `.unavailable` 必须是两套文案** ——
-                // 实测**北京 300km/30天/M2.5+ 就是 0 条**（已用 `/count` 交叉验证，
-                // 确认真的没地震），也就是说**绝大多数用户看到的就是「没有」**。
-                // 若把「没有」与「取不到」混用，用户会以为 App 坏了。
-                if !CardVisibilityStore.isHidden(.earthquake) {
-                    EarthquakeCard(model: earthquakeModel,
-                                  timeZone: viewModel.selectedTimeZone)
-                }
-                // 和风天气卡（第九源 QWeather · 需 Key · 独立失败域）。
-                //
-                // **插入位置**：地震卡之后、可排序区块**之前**（同款：
-                // **不占用 `HomeSection`**）。
-                //
-                // ⚠️ **无条件挂载**：四态由 `QWeatherCardModel` 派生。
-                // 🔴 **未配置凭据时显示「未配置 API 凭据」**（如实空态）。
-                //
-                // 🔴🔴 **`attributions` 必须渲染**（和风官方明文：
-                // 「必须与当前数据共同显示」）—— 这是**许可条件，非可选**。
-                // 漏渲染 = 违反许可条件，比少一个 UI 元素严重得多。
-                //
-                // 🔴 2026-10-11（区域化双源）：本卡现在**同时**显示两个源
-                // （国内和风为主 / 海外 Open-Meteo 为主，可点按切换），故传入：
-                // · `openMeteoDaily: snapshot.daily` —— Open-Meteo 侧逐日**复用既有
-                //   主源快照**，**不发新请求**（否则重复取数 + 重复计配额）；
-                // · `country/latitude/longitude` —— 供 `RegionalSourcePolicy`
-                //   裁定「默认谁当主源」（`country` 缺失时才退到坐标粗判）。
-                if !CardVisibilityStore.isHidden(.qWeather) {
-                    QWeatherCard(model: qWeatherModel,
-                                 timeZone: viewModel.selectedTimeZone,
-                                 openMeteoDaily: snapshot.daily,
-                                 country: viewModel.directory.selectedCity?.country,
-                                 latitude: snapshot.location.latitude,
-                                 longitude: snapshot.location.longitude)
-                }
-                // A2-7：可排序/可隐藏区块按 HomeSectionOrder 渲染
-                //（Hero 与页脚固定不参与，AC-A2-21 例外条款）。
-                ForEach(orderedVisibleSections) { section in
-                    sectionView(section, snapshot: snapshot)
-                }
+
                 footerSection(footerText, highlighted: footerHighlighted)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .refreshable {
             await viewModel.refresh()
         }
+    }
+
+    // MARK: - 视角 ①：实况（日常最清爽、最直观的首屏）
+
+    @ViewBuilder
+    private func overviewContent(snapshot: WeatherSnapshot) -> some View {
+        // 有活跃官方预警时置顶提醒；无预警则完全隐身，不占首屏空间
+        if !CardVisibilityStore.isHidden(.warning),
+           let warningState = viewModel.displayedOfficialWarning,
+           case .active = warningState {
+            OfficialWarningCard(state: warningState,
+                                now: snapshot.fetchedAt,
+                                timeZone: viewModel.selectedTimeZone)
+        }
+
+        // Hero 大气温区 + 一句话出行建议
+        heroSection(snapshot: snapshot)
+
+        // 短时降水卡（仅未来约 2 小时有雨雪时自动出现）
+        if let minutely = snapshot.minutely15,
+           MinutelyPrecipitationEngine.hasPrecipitation(minutely) {
+            MinutelyPrecipitationCard(points: minutely,
+                                      timeZone: viewModel.selectedTimeZone)
+        }
+
+        // 核心黄金位 1：逐小时预报（用户打开最先关心的趋势）
+        if !HomeSectionOrder.hidden().contains(.hourly) {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader("未来 24 小时", symbol: "clock")
+                HourlyStrip(points: snapshot.hourly,
+                            timeZone: viewModel.selectedTimeZone)
+            }
+            .weatherGlassCard(cornerRadius: 20, padding: 14)
+        }
+
+        // 核心黄金位 2：未来 3 / 7 / 15 天逐日预报
+        if !HomeSectionOrder.hidden().contains(.daily),
+           let daily = snapshot.daily, !daily.isEmpty {
+            DailyForecastSection(daily: daily,
+                                 latitude: snapshot.location.latitude,
+                                 longitude: snapshot.location.longitude,
+                                 snapshot: snapshot,
+                                 timeZone: viewModel.selectedTimeZone)
+        }
+
+        // 昨日对比
+        if !HomeSectionOrder.hidden().contains(.yesterday) {
+            YesterdayComparisonSection(yesterday: snapshot.yesterday,
+                                       todayHigh: snapshot.dailyHigh,
+                                       todayLow: snapshot.dailyLow)
+        }
+
+        // 空气质量速览（点击切到「观测」可看 6 项污染物 24h 曲线）
+        if !HomeSectionOrder.hidden().contains(.airQuality),
+           let airQuality = viewModel.airQuality {
+            AirQualityCard(airQuality: airQuality)
+        }
+
+        // 核心实况指标 2 列网格（风速/湿度/气压/能见度/露点/云量/阵风）
+        if !HomeSectionOrder.hidden().contains(.metrics) {
+            metricsGrid(snapshot: snapshot)
+        }
+
+        // 紫外线指数卡（有数据时自动呈现）
+        if !CardVisibilityStore.isHidden(.uv) {
+            UVIndexCard(points: snapshot.hourly,
+                        currentUV: snapshot.uvIndex,
+                        dailyPeakFallback: snapshot.daily?.first?.uvIndexMax,
+                        timeZone: viewModel.selectedTimeZone)
+        }
+
+        // 生活指数
+        if !HomeSectionOrder.hidden().contains(.lifeIndex) {
+            LifeIndexSection(items: LifeIndexEngine.indices(for: snapshot))
+        }
+
+        // 日出日落与月相
+        if !HomeSectionOrder.hidden().contains(.moon) {
+            moonSection(snapshot: snapshot)
+        }
+
+        // 快捷导流卡片：一键直达其它三种看天气视角
+        quickModeShortcuts
+    }
+
+    /// 首页底部的多视角探索快捷入口。
+    private var quickModeShortcuts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader("换个方式看天气", symbol: "sparkles")
+            HStack(spacing: 10) {
+                shortcutPill(.multiSource, label: "多源对比", detail: "双源与概率")
+                shortcutPill(.radar, label: "雷达云图", detail: "回波与台风")
+                shortcutPill(.pro, label: "专业观测", detail: "图表与历史")
+            }
+        }
+    }
+
+    private func shortcutPill(_ mode: WeatherViewMode, label: String, detail: String) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                selectedMode = mode
+            }
+            mode.save()
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: mode.symbolName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.22, green: 0.56, blue: 0.90))
+                Text(label)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.primaryText)
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .weatherGlassCard(cornerRadius: 16, padding: 12)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 视角 ②：多源（双源预报对比 + 实况交叉对照 + 集合概率）
+
+    @ViewBuilder
+    private func multiSourceContent(snapshot: WeatherSnapshot) -> some View {
+        // 紧凑城市气温抬头，切换视角时仍保留当下天气锚点
+        compactHeaderBanner(snapshot: snapshot)
+
+        // 若未配置和风天气凭据，提供清晰的一键配置引导
+        if !credentialStore.hasCompleteCredentials {
+            NavigationLink(value: CityRoute.settings) {
+                HStack(spacing: 12) {
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.24, green: 0.58, blue: 0.92))
+                        .frame(width: 34, height: 34)
+                        .background(Color(red: 0.24, green: 0.58, blue: 0.92).opacity(0.14), in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("接入和风天气开启国内双源对比")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.primaryText)
+                        Text("当前已自动显示 Open-Meteo、MET Norway 与集合预报")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .weatherGlassCard(cornerRadius: 18, padding: 12)
+            }
+            .buttonStyle(.plain)
+        }
+
+        // 区域化双源逐日预报（国内和风为主 / 海外 Open-Meteo 为主，可点按切换）
+        if !CardVisibilityStore.isHidden(.qWeather) {
+            QWeatherCard(model: qWeatherModel,
+                         timeZone: viewModel.selectedTimeZone,
+                         openMeteoDaily: snapshot.daily,
+                         country: viewModel.directory.selectedCity?.country,
+                         latitude: snapshot.location.latitude,
+                         longitude: snapshot.location.longitude)
+        }
+
+        // 实况多源交叉对照与备源补缺层
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("实况多源交叉对照", symbol: "arrow.left.arrow.right")
+            fallbackSourceNote(snapshot: snapshot)
+            fallbackCrossCheck(snapshot: snapshot)
+            Text("不同数值模式独立测算，主源有值时绝不被备源覆盖或取平均。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .weatherGlassCard(cornerRadius: 18, padding: 14)
+
+        // 集合预报不确定性区（30 成员分布，放在多源视角而非首屏）
+        if let forecast = viewModel.displayedEnsemble,
+           let evidence = EnsembleProbabilityEngine.evidence(for: forecast) {
+            EnsembleUncertaintyCard(evidence: evidence,
+                                    timeZone: viewModel.selectedTimeZone)
+        } else if case .failed(let message) = viewModel.ensembleState {
+            noticeRow("集合预报暂不可用：\(message)")
+        }
+
+        // 非活跃/过期/不可用的官方预警状态在多源视角保留可观测性
+        if !CardVisibilityStore.isHidden(.warning),
+           let warningState = viewModel.displayedOfficialWarning {
+            OfficialWarningCard(state: warningState,
+                                now: snapshot.fetchedAt,
+                                timeZone: viewModel.selectedTimeZone)
+        }
+    }
+
+    // MARK: - 视角 ③：雷达（降水回波地图 + 卫星云图 + 台风路径）
+
+    @ViewBuilder
+    private func radarContent(snapshot: WeatherSnapshot) -> some View {
+        compactHeaderBanner(snapshot: snapshot)
+
+        let allHidden = CardVisibilityStore.isHidden(.radar)
+            && CardVisibilityStore.isHidden(.satellite)
+            && CardVisibilityStore.isHidden(.typhoon)
+
+        if allHidden {
+            hiddenModeEmptyState(title: "空间视图卡片已全部隐藏",
+                                 subtitle: "你可以在设置 → 主屏卡片管理中重新开启雷达、卫星云图或台风路径。")
+        } else {
+            if !CardVisibilityStore.isHidden(.radar) {
+                RadarMapCard(model: radarModel,
+                             timeZone: viewModel.selectedTimeZone)
+            }
+            if !CardVisibilityStore.isHidden(.satellite) {
+                SatelliteCard(model: satelliteModel,
+                              timeZone: viewModel.selectedTimeZone)
+            }
+            if !CardVisibilityStore.isHidden(.typhoon) {
+                TyphoonCard(model: typhoonModel,
+                            currentYear: currentYearValue)
+                    .task {
+                        guard case .idle = typhoonModel.state else { return }
+                        await typhoonModel.load(year: nil)
+                    }
+            }
+        }
+    }
+
+    // MARK: - 视角 ④：观测（图表 + 空气污染物 + 水文地震 + 历史气候）
+
+    @ViewBuilder
+    private func proContent(snapshot: WeatherSnapshot) -> some View {
+        compactHeaderBanner(snapshot: snapshot)
+
+        // 逐时降水图与逐时风力图
+        HourlyPrecipitationChart(points: snapshot.hourly,
+                                 timeZone: viewModel.selectedTimeZone)
+        HourlyWindChart(points: snapshot.hourly,
+                        timeZone: viewModel.selectedTimeZone)
+
+        // 空气质量 + 六项污染物 24h 分项趋势
+        if let airQuality = viewModel.airQuality {
+            AirQualityCard(airQuality: airQuality)
+            AirQualityPollutantCard(points: airQuality.hourly ?? [])
+        } else if case .failed(let message) = viewModel.airState {
+            noticeRow("空气质量暂不可用：\(message)")
+        }
+
+        // 海洋潮汐（内陆自动不渲染）
+        if let tide = viewModel.displayedTide {
+            TideCard(points: tide.pointsInNext24Hours(now: Date()),
+                     timeZone: viewModel.selectedTimeZone)
+        } else if case .failed(let message) = viewModel.marineState {
+            noticeRow("潮汐暂不可用：\(message)")
+        }
+
+        // 河道流量与附近地震
+        if !CardVisibilityStore.isHidden(.flood) {
+            FloodCard(model: floodModel,
+                      timeZone: viewModel.selectedTimeZone)
+        }
+        if !CardVisibilityStore.isHidden(.earthquake) {
+            EarthquakeCard(model: earthquakeModel,
+                           timeZone: viewModel.selectedTimeZone)
+        }
+
+        // 历史天气与个人气候档案
+        let profileCity = viewModel.directory.selectedCity ?? City(
+            name: snapshot.location.name,
+            latitude: snapshot.location.latitude,
+            longitude: snapshot.location.longitude,
+            isCurrentLocation: false
+        )
+        VStack(spacing: 10) {
+            NavigationLink {
+                HistoricalWeatherView(latitude: snapshot.location.latitude,
+                                      longitude: snapshot.location.longitude)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.24, green: 0.58, blue: 0.92))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("过去 7 日")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.primaryText)
+                        Text("回顾近期逐日气温与降水变化")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .weatherGlassCard(cornerRadius: 16, padding: 14)
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink {
+                ClimateProfileView(city: profileCity, currentYearHigh: snapshot.dailyHigh)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chart.bar.xaxis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.24, green: 0.58, blue: 0.92))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("气候档案")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.primaryText)
+                        Text("查看本地历史气候特征与年度对比")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .weatherGlassCard(cornerRadius: 16, padding: 14)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - 通用辅助小件
+
+    private func sectionHeader(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+            Text(title)
+                .font(.system(size: Theme.FontSize.sectionTitle, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 非「实况」视角顶部的紧凑当前天气锚点条。
+    private func compactHeaderBanner(snapshot: WeatherSnapshot) -> some View {
+        HStack(spacing: 12) {
+            WeatherSymbol(code: snapshot.weatherCode,
+                          isDay: snapshot.isDay,
+                          size: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(Self.heroTemperatureText(snapshot.temperature))
+                        .font(.system(size: 20, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.primaryText)
+                    Text(WMOCodeMapper.description(for: snapshot.weatherCode))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.primaryText)
+                }
+                Text("体感 \(Int(snapshot.apparentTemperature.rounded()))° · 最高 \(Int(snapshot.dailyHigh.rounded()))° · 最低 \(Int(snapshot.dailyLow.rounded()))°")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .weatherGlassCard(cornerRadius: 16, padding: 12)
+    }
+
+    private func hiddenModeEmptyState(title: String, subtitle: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "eye.slash")
+                .font(.system(size: 28))
+                .foregroundStyle(Theme.secondaryText)
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.primaryText)
+            Text(subtitle)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+            Button("恢复全部默认卡片") {
+                CardVisibilityStore.reset()
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Color(red: 0.22, green: 0.56, blue: 0.92).opacity(0.16), in: Capsule())
+        }
+        .frame(maxWidth: .infinity)
+        .weatherGlassCard(cornerRadius: 18, padding: 24)
     }
 
     /// 最近一次取数时刻（设置页数据源标注，AC-A3-9）。
@@ -790,34 +1022,35 @@ if !CardVisibilityStore.isHidden(.radar) {
                 //     的 `.cities` 分支早就注册好了），**渲染结果逐字不变**；
                 //   · 但它从此进入 `NavigationPath` → 能被落盘与恢复。
                 NavigationLink(value: CityRoute.cities) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Text(snapshot.location.name)
-                            .font(.system(size: Theme.FontSize.city, weight: .semibold))
+                            .font(.system(size: 24, weight: .bold))
                             .foregroundStyle(Theme.primaryText)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("切换城市，当前 \(snapshot.location.name)")
 
-                Text(dateTimeText(snapshot.fetchedAt))
+                Text("更新于 \(dateTimeText(snapshot.fetchedAt))")
                     .font(.system(size: Theme.FontSize.caption))
                     .foregroundStyle(Theme.secondaryText)
             }
             Spacer(minLength: 8)
             HStack(spacing: 10) {
-                // D-3：设置页此前**只在**下方 navigationDestination 注册处被实例化，
-                // UI 无可见入口（只能靠深链 / 桌面快捷方式到达）。此处补一个可见入口：
-                // 与刷新按钮并排、同款圆形图标。走与深链/快捷方式**相同**的
-                // `CityRoute.settings` 目的地，两条路径渲染同一页面（注册逻辑零改动）。
                 NavigationLink(value: CityRoute.settings) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .padding(8)
-                        .background(Theme.surface, in: Circle())
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.primaryText.opacity(0.85))
+                        .frame(width: 36, height: 36)
+                        .background(
+                            Circle()
+                                .fill(colorScheme == .dark
+                                      ? Color.white.opacity(0.12)
+                                      : Color.white.opacity(0.72))
+                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("设置")
@@ -826,10 +1059,15 @@ if !CardVisibilityStore.isHidden(.radar) {
                     Task { await viewModel.refresh() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .padding(8)
-                        .background(Theme.surface, in: Circle())
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.primaryText.opacity(0.85))
+                        .frame(width: 36, height: 36)
+                        .background(
+                            Circle()
+                                .fill(colorScheme == .dark
+                                      ? Color.white.opacity(0.12)
+                                      : Color.white.opacity(0.72))
+                        )
                 }
                 .accessibilityLabel("刷新")
             }
@@ -839,34 +1077,53 @@ if !CardVisibilityStore.isHidden(.radar) {
     // MARK: - ② Hero 温度区
 
     private func heroSection(snapshot: WeatherSnapshot) -> some View {
-        VStack(spacing: 12) {
-            // 🔴 v1.6：温度可选。nil = 没测到 → 如实显示 `--°`，
-            //   **绝不**显示 `0°`（缺测 ≠ 零值，本仓铁律）。
+        VStack(spacing: 10) {
+            // 🔴 v1.6：温度可选。nil = 没测到 → 如实显示 `--°`，绝不显示 `0°`。
             Text(Self.heroTemperatureText(snapshot.temperature))
-                .font(.system(size: Theme.FontSize.temperature, weight: .bold))
+                .font(.system(size: 86, weight: .thin))
                 .foregroundStyle(Theme.primaryText)
+                .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .padding(.top, 4)
 
             HStack(spacing: 10) {
                 WeatherSymbol(code: snapshot.weatherCode,
                               isDay: snapshot.isDay,
-                              size: 34)
+                              size: 36)
                 Text(WMOCodeMapper.description(for: snapshot.weatherCode))
-                    .font(.system(size: Theme.FontSize.condition, weight: .medium))
+                    .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Theme.primaryText)
             }
 
-            HStack(spacing: 16) {
+            HStack(spacing: 14) {
                 Text("体感 \(Int(snapshot.apparentTemperature.rounded()))°")
-                Text("↑\(Int(snapshot.dailyHigh.rounded()))°")
-                Text("↓\(Int(snapshot.dailyLow.rounded()))°")
+                Text("·")
+                Text("最高 \(Int(snapshot.dailyHigh.rounded()))°")
+                Text("·")
+                Text("最低 \(Int(snapshot.dailyLow.rounded()))°")
             }
-            .font(.system(size: Theme.FontSize.metric))
+            .font(.system(size: 14, weight: .medium))
             .foregroundStyle(Theme.secondaryText)
+
+            // 一句话出行决策胶囊（放在 Hero 下方，居中简洁）
+            if let summary = WeatherSummaryEngine.summary(for: snapshot) {
+                Text(summary)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.primaryText.opacity(0.88))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(colorScheme == .dark
+                                  ? Color.white.opacity(0.10)
+                                  : Color.white.opacity(0.68))
+                    )
+                    .padding(.top, 2)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
     }
 
     // MARK: - ③ 指标格
@@ -1006,12 +1263,7 @@ if !CardVisibilityStore.isHidden(.radar) {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                    .stroke(Theme.divider, lineWidth: 0.5)
-            )
+            .weatherGlassCard(cornerRadius: 20, padding: 14)
 
             // ⚠️ AC-A1-12（月相区日出日落）的渲染落点**已由下方的 `DaylightCard` 承接**。
             //

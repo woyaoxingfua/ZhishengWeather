@@ -45,7 +45,7 @@ struct ThemePalette {
 ///
 /// 绑定「解析」与「查表」的中间类型：解析只需产出标识，视图层再据此查表，
 /// 避免在 body 里散落 `if/switch` 条件。
-enum ThemePaletteID: Hashable {
+enum ThemePaletteID: String, Hashable, Codable {
     /// 深色。
     case dark
     /// 浅色。
@@ -70,26 +70,26 @@ extension ThemePalette {
         divider: Color(red: 0.180, green: 0.255, blue: 0.208)
     )
 
-    /// 深色 · 打磨磷光：中性近黑底 + 薄荷绿数据色（去绿雾、降饱和、拉开层级）。
+    /// 深色 · 星夜蓝：深邃夜空蓝 + 明亮天蓝强调色（彻底告别旧薄荷绿）。
     static let dark = ThemePalette(
-        background: Color(red: 0.0392157, green: 0.0431373, blue: 0.0470588),    // #0A0B0C
-        surface: Color(red: 0.0901961, green: 0.1019608, blue: 0.1137255),       // #171A1D
-        accent: Color(red: 0.2705882, green: 0.8078431, blue: 0.4862745),        // #45CE7C
-        accentSecondary: Color(red: 0.3725490, green: 0.7215686, blue: 0.8392157), // #5FB8D6
-        primaryText: Color(red: 0.9294118, green: 0.9372549, blue: 0.9490196),   // #EDEFF2
-        secondaryText: Color(red: 0.5450980, green: 0.5764706, blue: 0.6078431), // #8B939B
-        divider: Color(red: 0.1372549, green: 0.1568627, blue: 0.1725490)        // #23282C
+        background: Color(red: 0.0313725, green: 0.0509804, blue: 0.0941176),    // #080D18
+        surface: Color(red: 0.0745098, green: 0.1098039, blue: 0.1803922),       // #131C2E
+        accent: Color(red: 0.3215686, green: 0.6588235, blue: 1.0),              // #52A8FF
+        accentSecondary: Color(red: 0.4627451, green: 0.7803922, blue: 1.0),     // #76C7FF
+        primaryText: Color(red: 0.9450980, green: 0.9607843, blue: 0.9803922),   // #F1F5FA
+        secondaryText: Color(red: 0.5607843, green: 0.6392157, blue: 0.7372549), // #8FA3BC
+        divider: Color(red: 0.1215686, green: 0.1764706, blue: 0.2745098)        // #1F2D46
     )
 
-    /// 浅色 · 清冷翡翠：冷灰纸底 + 翡冷翠数据色。
+    /// 浅色 · 清透晴空：清朗淡天蓝底 + 晴空蓝强调色（彻底告别旧墨绿）。
     static let light = ThemePalette(
-        background: Color(red: 0.9490196, green: 0.9607843, blue: 0.9529412),   // #F2F5F3
+        background: Color(red: 0.9333333, green: 0.9568627, blue: 0.9803922),   // #EEF4FA
         surface: Color(red: 1.0, green: 1.0, blue: 1.0),                         // #FFFFFF
-        accent: Color(red: 0.0588235, green: 0.4313725, blue: 0.3372549),        // #0F6E56
-        accentSecondary: Color(red: 0.1137255, green: 0.6196078, blue: 0.4588235), // #1D9E75
-        primaryText: Color(red: 0.0862745, green: 0.1254902, blue: 0.1058824),   // #16201B
-        secondaryText: Color(red: 0.3607843, green: 0.4196078, blue: 0.3882353), // #5C6B63
-        divider: Color(red: 0.8862745, green: 0.9098039, blue: 0.8941176)        // #E2E8E4
+        accent: Color(red: 0.1137255, green: 0.4352941, blue: 0.8862745),        // #1D6FE2
+        accentSecondary: Color(red: 0.2196078, green: 0.5960784, blue: 0.9725490), // #3898F8
+        primaryText: Color(red: 0.0588235, green: 0.0901961, blue: 0.1647059),   // #0F172A
+        secondaryText: Color(red: 0.3529412, green: 0.4196078, blue: 0.4941176), // #5A6B7E
+        divider: Color(red: 0.8627451, green: 0.9019608, blue: 0.9490196)        // #DCE6F2
     )
 
     // MARK: - 解析（纯函数）

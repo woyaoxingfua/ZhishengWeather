@@ -60,44 +60,56 @@ struct HourlyStrip: View {
     // MARK: - Private
 
     private func column(index: Int, point: HourlyPoint) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             // D-4：按传入时区渲染小时（首项固定「现在」文案，不渲染时刻）。
             Text(index == 0
                  ? leadingLabel
                  : WeatherTimeFormatter.string(from: point.time,
                                                format: "H时",
                                                timeZone: timeZone))
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.secondaryText)
+                .font(.system(size: 12, weight: index == 0 ? .semibold : .regular))
+                .foregroundStyle(index == 0 ? Theme.primaryText : Theme.secondaryText)
                 .lineLimit(1)
 
             WeatherSymbol(code: point.weatherCode,
                           isDay: Self.isDaytime(point.time),
-                          size: symbolSize)
+                          size: max(symbolSize, 20))
+                .frame(height: 24)
 
             Text("\(Int(point.temperature.rounded()))°")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
+                .monospacedDigit()
                 .lineLimit(1)
 
             // P2 数据补全：已取到未展示的补渲染——逐时降水概率。
             // nil（服务端未返回 / 元素 null / 旧缓存）→ 显示 "--"，绝不显示 0%；
-            // 概率 ≥ 50 用 accentSecondary 强调，否则 secondaryText（复用同一概率值，不另起数字）。
+            // 概率 ≥ 20 用清透雨蓝标示，否则淡灰（复用同一概率值，不另起数字）。
             if showsPrecipitationProbability {
                 if let probability = point.precipitationProbability {
-                    Text("\(Int(probability.rounded()))%")
-                        .font(.system(size: 11))
-                        .foregroundStyle(probability >= 50 ? Theme.accentSecondary : Theme.secondaryText)
+                    let pct = Int(probability.rounded())
+                    Text("\(pct)%")
+                        .font(.system(size: 11, weight: pct >= 50 ? .semibold : .regular))
+                        .foregroundStyle(pct >= 20
+                                         ? Color(red: 0.22, green: 0.60, blue: 0.96)
+                                         : Theme.secondaryText.opacity(0.65))
+                        .monospacedDigit()
                         .lineLimit(1)
                 } else {
                     Text("--")
                         .font(.system(size: 11))
-                        .foregroundStyle(Theme.secondaryText)
+                        .foregroundStyle(Theme.secondaryText.opacity(0.6))
                         .lineLimit(1)
                 }
             }
         }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
         .frame(width: columnWidth)
+        .background(
+            index == 0 ? Theme.primaryText.opacity(0.06) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
     }
 
     /// 依据小时判断昼夜（6:00–17:59 记为白天），仅用于图标选择。

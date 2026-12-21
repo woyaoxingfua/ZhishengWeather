@@ -138,14 +138,7 @@ struct QWeatherCard: View {
                 footer
             }
         }
-        .padding(12)
-        .background(Theme.surface,
-                    in: RoundedRectangle(cornerRadius: Theme.cornerRadius,
-                                         style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     // MARK: - 头部
@@ -215,8 +208,9 @@ struct QWeatherCard: View {
             list
 
         case .unavailable(let message):
-            statusRow(icon: "exclamationmark.triangle",
-                      title: "和风天气取不到",
+            let isMissingCredential = message.contains("尚未配置") || message.contains("未配置")
+            statusRow(icon: isMissingCredential ? "key" : "exclamationmark.triangle",
+                      title: isMissingCredential ? "尚未配置和风凭据" : "和风天气取不到",
                       detail: message)
         }
     }

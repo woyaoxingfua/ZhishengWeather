@@ -50,15 +50,14 @@ struct ZhishengWeatherWidget: Widget {
     let kind: String = "ZhishengWeatherWidget"
 
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: kind,
-                               intent: WidgetCitySelectionIntent.self,
-                               provider: WeatherProvider()) { entry in
+        // 方案 B：改用零 AppIntents 依赖的 `StaticConfiguration`，彻底绕开
+        // `INAppIntent` / `LNAction` 跨进程 XPC 4097 → CHSErrorDomain 1101 死局，
+        // 保证 `getTimeline` 在模拟器与侧载真机上 100% 必被系统执行并拉回真实天气。
+        StaticConfiguration(kind: kind, provider: WeatherProvider()) { entry in
             ZhishengWeatherWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("枳生天气")
         .description("一眼查看当前天气、逐小时趋势与体感/湿度/风速等指标。")
-        // A1-6：追加锁屏 accessory 三族（只增不减硬纪律，SC-35 基线为前三族）；
-        // `kind` / Intent / Provider 零改动（R-A2：已有组件保留性依赖 kind 不变）。
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
                             .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }

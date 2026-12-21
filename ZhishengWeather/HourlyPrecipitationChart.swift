@@ -71,12 +71,7 @@ struct HourlyPrecipitationChart: View {
             HourlySeriesAxisRow(labels: axisLabels)
             footer
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     /// 标题 + 图例（图例逐字写明两把尺的量纲，AC-C1 的"可分辨"由**编码 + 图例**共同保证）。

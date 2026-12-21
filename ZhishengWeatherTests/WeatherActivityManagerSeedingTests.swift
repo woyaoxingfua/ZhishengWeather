@@ -74,4 +74,36 @@ final class WeatherActivityManagerSeedingTests: XCTestCase {
         XCTAssertNil(diagnostics.latest(for: .liveActivity),
                      "开关关着时不应写任何诊断记录")
     }
+
+    /// 回归测试：开关关着时先调用 `cacheLatest`，之后即可产出完整的 4/4 内容状态。
+    func testCacheLatestPopulatesFullContentStateWhileDisabled() {
+        let diagnostics = AppDiagnosticsStore(defaults: diagSuite)
+        let settings = LiveActivitySettings(defaults: settingsSuite)
+        let manager = WeatherActivityManager(settings: settings, diagnostics: diagnostics)
+        let snapshot = WeatherSnapshot(
+            location: LocationInfo(name: "北京", latitude: 39.9042, longitude: 116.4074, isFallback: false),
+            temperature: 22.4,
+            apparentTemperature: 21.0,
+            weatherCode: 0,
+            windSpeed: 3.1,
+            windDirection: 180,
+            humidity: 45,
+            isDay: true,
+            hourly: [],
+            dailyHigh: 25.0,
+            dailyLow: 14.0,
+            fetchedAt: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        let city = City(name: "北京", latitude: 39.9042, longitude: 116.4074, isCurrentLocation: false)
+
+        manager.cacheLatest(snapshot: snapshot, city: city)
+        let content = manager.cachedContentState(unit: UnitPreference(defaults: settingsSuite))
+
+        XCTAssertEqual(content?.cityName, "北京")
+        XCTAssertNotNil(content?.temperatureText)
+        XCTAssertNotNil(content?.conditionText)
+        XCTAssertNotNil(content?.updatedAtText)
+        XCTAssertNil(diagnostics.latest(for: .liveActivity),
+                     "cacheLatest 只做内存缓存，不应写诊断记录")
+    }
 }

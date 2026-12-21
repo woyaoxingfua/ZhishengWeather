@@ -114,9 +114,8 @@ struct ClimateProfileView: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .weatherGlassCard(cornerRadius: 18, padding: 14)
     }
 
     private func fiveYearCard(_ profile: ClimateProfile) -> some View {
@@ -135,9 +134,8 @@ struct ClimateProfileView: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .weatherGlassCard(cornerRadius: 18, padding: 14)
     }
 
     private func tenYearChart(_ profile: ClimateProfile) -> some View {
@@ -164,9 +162,8 @@ struct ClimateProfileView: View {
                 .frame(height: 160)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .weatherGlassCard(cornerRadius: 18, padding: 14)
     }
 
     private func bar(_ snapshot: DailyClimateSnapshot,

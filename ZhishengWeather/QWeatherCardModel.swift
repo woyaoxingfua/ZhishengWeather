@@ -255,10 +255,14 @@ final class QWeatherCardModel {
     ///
     /// ⚠️ `nonisolated`：与同款`describe` 一样是**纯函数**（只依赖入参）。
     nonisolated static func describe(_ error: Error) -> String {
-        if let weatherError = error as? WeatherError,
-           case .badStatus(let code) = weatherError,
-           let hint = QWeatherService.authenticationHint(statusCode: code) {
-            return hint
+        if let weatherError = error as? WeatherError {
+            if case .badStatus(let code) = weatherError,
+               let hint = QWeatherService.authenticationHint(statusCode: code) {
+                return hint
+            }
+            if case .dataMissing = weatherError {
+                return "尚未配置 API 凭据，请前往「设置 → 和风天气凭据」填写"
+            }
         }
         return FaultDomain.message(for: FaultDomain.classify(error))
     }

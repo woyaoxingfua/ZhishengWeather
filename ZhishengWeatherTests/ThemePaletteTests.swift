@@ -171,36 +171,36 @@ final class ThemePaletteTests: XCTestCase {
     /// Theme token 经 activePalette 解析：切到浅色 → token 变为浅色值。
     func testThemeTokensFollowActivePalette() {
         Theme.activePalette = ThemePalette.palette(for: .light)
-        assertRGB(Theme.background, hex(0xF2), hex(0xF5), hex(0xF3))
-        assertRGB(Theme.accent, hex(0x0F), hex(0x6E), hex(0x56))
-        assertRGB(Theme.primaryText, hex(0x16), hex(0x20), hex(0x1B))
+        assertRGB(Theme.background, hex(0xEE), hex(0xF4), hex(0xFA))
+        assertRGB(Theme.accent, hex(0x1D), hex(0x6F), hex(0xE2))
+        assertRGB(Theme.primaryText, hex(0x0F), hex(0x17), hex(0x2A))
 
         Theme.activePalette = ThemePalette.palette(for: .dark)
-        assertRGB(Theme.background, hex(0x0A), hex(0x0B), hex(0x0C))
-        assertRGB(Theme.accent, hex(0x45), hex(0xCE), hex(0x7C))
-        assertRGB(Theme.primaryText, hex(0xED), hex(0xEF), hex(0xF2))
+        assertRGB(Theme.background, hex(0x08), hex(0x0D), hex(0x18))
+        assertRGB(Theme.accent, hex(0x52), hex(0xA8), hex(0xFF))
+        assertRGB(Theme.primaryText, hex(0xF1), hex(0xF5), hex(0xFA))
     }
 
-    /// 浅色 · 清冷翡翠：7 个分量与给定 hex 精确一致。
+    /// 浅色 · 清透晴空：7 个分量与给定 hex 精确一致。
     func testLightPaletteMatchesSpecifiedHex() {
-        assertRGB(ThemePalette.light.background, hex(0xF2), hex(0xF5), hex(0xF3))
+        assertRGB(ThemePalette.light.background, hex(0xEE), hex(0xF4), hex(0xFA))
         assertRGB(ThemePalette.light.surface, hex(0xFF), hex(0xFF), hex(0xFF))
-        assertRGB(ThemePalette.light.accent, hex(0x0F), hex(0x6E), hex(0x56))
-        assertRGB(ThemePalette.light.accentSecondary, hex(0x1D), hex(0x9E), hex(0x75))
-        assertRGB(ThemePalette.light.primaryText, hex(0x16), hex(0x20), hex(0x1B))
-        assertRGB(ThemePalette.light.secondaryText, hex(0x5C), hex(0x6B), hex(0x63))
-        assertRGB(ThemePalette.light.divider, hex(0xE2), hex(0xE8), hex(0xE4))
+        assertRGB(ThemePalette.light.accent, hex(0x1D), hex(0x6F), hex(0xE2))
+        assertRGB(ThemePalette.light.accentSecondary, hex(0x38), hex(0x98), hex(0xF8))
+        assertRGB(ThemePalette.light.primaryText, hex(0x0F), hex(0x17), hex(0x2A))
+        assertRGB(ThemePalette.light.secondaryText, hex(0x5A), hex(0x6B), hex(0x7E))
+        assertRGB(ThemePalette.light.divider, hex(0xDC), hex(0xE6), hex(0xF2))
     }
 
-    /// 深色 · 打磨磷光：7 个分量与给定 hex 精确一致。
+    /// 深色 · 星夜蓝：7 个分量与给定 hex 精确一致。
     func testDarkPaletteMatchesSpecifiedHex() {
-        assertRGB(ThemePalette.dark.background, hex(0x0A), hex(0x0B), hex(0x0C))
-        assertRGB(ThemePalette.dark.surface, hex(0x17), hex(0x1A), hex(0x1D))
-        assertRGB(ThemePalette.dark.accent, hex(0x45), hex(0xCE), hex(0x7C))
-        assertRGB(ThemePalette.dark.accentSecondary, hex(0x5F), hex(0xB8), hex(0xD6))
-        assertRGB(ThemePalette.dark.primaryText, hex(0xED), hex(0xEF), hex(0xF2))
-        assertRGB(ThemePalette.dark.secondaryText, hex(0x8B), hex(0x93), hex(0x9B))
-        assertRGB(ThemePalette.dark.divider, hex(0x23), hex(0x28), hex(0x2C))
+        assertRGB(ThemePalette.dark.background, hex(0x08), hex(0x0D), hex(0x18))
+        assertRGB(ThemePalette.dark.surface, hex(0x13), hex(0x1C), hex(0x2E))
+        assertRGB(ThemePalette.dark.accent, hex(0x52), hex(0xA8), hex(0xFF))
+        assertRGB(ThemePalette.dark.accentSecondary, hex(0x76), hex(0xC7), hex(0xFF))
+        assertRGB(ThemePalette.dark.primaryText, hex(0xF1), hex(0xF5), hex(0xFA))
+        assertRGB(ThemePalette.dark.secondaryText, hex(0x8F), hex(0xA3), hex(0xBC))
+        assertRGB(ThemePalette.dark.divider, hex(0x1F), hex(0x2D), hex(0x46))
     }
 
     // MARK: - 工具

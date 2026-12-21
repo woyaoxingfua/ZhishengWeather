@@ -89,14 +89,7 @@ struct SatelliteCard: View {
                 footer
             }
         }
-        .padding(12)
-        .background(Theme.surface,
-                    in: RoundedRectangle(cornerRadius: Theme.cornerRadius,
-                                         style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.divider, lineWidth: 0.5)
-        )
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
         // ⚠️ 加载触发写在**卡内**（理由见文件头「加载触发」小节）。
         // `.task(id:)` 的 `id` 只需 `Equatable`，`Bool` 满足。
         .task(id: model.isEnabled) {

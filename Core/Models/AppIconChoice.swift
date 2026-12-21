@@ -28,22 +28,22 @@ import Foundation
 /// 应用图标档位（设置页 UI 取值；`rawValue` 即持久化存储串）。
 enum IconChoice: String, CaseIterable, Equatable, Sendable {
 
-    /// 默认档：磷光雷达温度计（AppIcon.appiconset，**不**作为备用名传系统）。
+    /// 默认档：晴空（AppIcon.appiconset，**不**作为备用名传系统）。
     case phosphor
-    /// 备用档：清冷翡翠（AppIcon-Jade.appiconset）。
+    /// 备用档：星夜（AppIcon-Jade.appiconset）。
     case jade
-    /// 备用档：终端雨字（AppIcon-Rain.appiconset）。
+    /// 备用档：细雨（AppIcon-Rain.appiconset）。
     case rain
 
     /// 设置页显示名（单一真源：SettingsView 直接引用，禁止再写一份）。
     var displayName: String {
         switch self {
         case .phosphor:
-            return "磷光"
+            return "晴空"
         case .jade:
-            return "清冷翡翠"
+            return "星夜"
         case .rain:
-            return "终端雨字"
+            return "细雨"
         }
     }
 

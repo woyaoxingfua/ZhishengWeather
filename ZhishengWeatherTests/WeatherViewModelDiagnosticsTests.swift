@@ -120,7 +120,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir(usAqi: 42))),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity())
         await waitUntil { vm.airState == .loaded }
@@ -134,7 +135,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.failure(.badStatus(503))),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity())
         await waitUntil { vm.airState != .idle }
@@ -154,7 +156,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.success(makeForecast(memberCount: 3))))
+                                  ensembleService: StubEnsemble(.success(makeForecast(memberCount: 3))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity())
         await waitUntil { vm.ensembleState == .loaded }
@@ -168,7 +171,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.failure(.timeout("超时"))))
+                                  ensembleService: StubEnsemble(.failure(.timeout("超时"))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity())
         await waitUntil { vm.ensembleState != .idle }
@@ -191,7 +195,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity())
 
@@ -205,7 +210,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity())
 
@@ -221,7 +227,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: store,
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity())
         await waitUntil { vm.storageIssue != nil }
@@ -237,7 +244,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         XCTAssertFalse(vm.isCachedPayloadStale, "从未落盘 → 不叠加陈旧提示（由 loading/failed 表达）")
     }
@@ -252,7 +260,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: store,
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         XCTAssertTrue(vm.isCachedPayloadStale, "载荷超过 freshnessWindow → 必须标记陈旧")
     }
@@ -266,7 +275,8 @@ final class WeatherViewModelDiagnosticsTests: XCTestCase {
                                   store: store,
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir())),
-                                  ensembleService: StubEnsemble(.success(makeForecast())))
+                                  ensembleService: StubEnsemble(.success(makeForecast())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         XCTAssertFalse(vm.isCachedPayloadStale, "刚写入的载荷不应被误判为陈旧")
     }

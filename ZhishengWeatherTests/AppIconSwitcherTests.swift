@@ -200,7 +200,7 @@ final class AppIconSwitcherTests: XCTestCase {
         let entry = AppDiagnosticEntry(source: .appIcon,
                                         succeeded: true,
                                         target: "AppIcon-Jade",
-                                        message: "已切换为清冷翡翠",
+                                        message: "已切换为星夜",
                                         bundleIdentifier: Bundle.main.bundleIdentifier)
         store.record(entry)
         let switcher = AppIconSwitcher(setter: spy, defaults: defaults, diagnostics: store)

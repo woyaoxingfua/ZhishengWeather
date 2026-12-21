@@ -78,7 +78,8 @@ final class WeatherViewModelAirTests: XCTestCase {
         let vm = WeatherViewModel(service: StubWeather(snapshot: makeSnapshot()),
                                   store: store,
                                   locationProvider: LocationProvider(),
-                                  airService: StubAirService(.failure(.badStatus(503))))
+                                  airService: StubAirService(.failure(.badStatus(503))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.refresh()
 
@@ -95,7 +96,8 @@ final class WeatherViewModelAirTests: XCTestCase {
         let vm = WeatherViewModel(service: StubWeather(snapshot: makeSnapshot()),
                                   store: store,
                                   locationProvider: LocationProvider(),
-                                  airService: StubAirService(.success(makeAir())))
+                                  airService: StubAirService(.success(makeAir())),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.refresh()
         await waitForAir(vm)
@@ -116,7 +118,8 @@ final class WeatherViewModelAirTests: XCTestCase {
         let vm = WeatherViewModel(service: StubWeather(snapshot: makeSnapshot()),
                                   store: store,
                                   locationProvider: LocationProvider(),
-                                  airService: StubAirService(.success(makeAir(usAqi: 999))))
+                                  airService: StubAirService(.success(makeAir(usAqi: 999))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         // 初始只有默认北京；添加并选中"杭州" → 空气链路触发（Stub 恒 999）。
         let newCity = City(name: "杭州", latitude: 30.25, longitude: 120.17,
@@ -144,7 +147,8 @@ final class WeatherViewModelAirTests: XCTestCase {
         let vm = WeatherViewModel(service: FailingWeather(),
                                   store: store,
                                   locationProvider: LocationProvider(),
-                                  airService: StubAirService(.success(makeAir(usAqi: 42))))
+                                  airService: StubAirService(.success(makeAir(usAqi: 42))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.refresh()
 

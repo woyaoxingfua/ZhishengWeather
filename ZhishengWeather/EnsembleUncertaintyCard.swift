@@ -59,10 +59,8 @@ struct EnsembleUncertaintyCard: View {
                 .font(.system(size: Theme.FontSize.footnote))
                 .foregroundStyle(Theme.secondaryText)
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .weatherGlassCard(cornerRadius: 20, padding: 14)
     }
 
     // MARK: - 子视图

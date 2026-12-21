@@ -70,7 +70,8 @@ final class AppShortcutRouteMappingTests: XCTestCase {
         let store = AppGroupStore(defaults: defaults)
         return WeatherViewModel(service: StubShortcutsWeatherService(),
                                 store: store,
-                                locationProvider: nil)
+                                locationProvider: nil,
+                                alarmService: OfflineNmcAlarmStub())
     }
 }
 

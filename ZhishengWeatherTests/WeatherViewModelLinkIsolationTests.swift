@@ -137,7 +137,8 @@ final class WeatherViewModelLinkIsolationTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.failure(.badStatus(503))),
-                                  ensembleService: StubEnsemble(.success(makeForecast(memberCount: 3))))
+                                  ensembleService: StubEnsemble(.success(makeForecast(memberCount: 3))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         // 用 addAndSelect（fetchAndApply 路径）避开单测环境定位授权 60s 超时。
         await vm.addAndSelect(makeCity("杭州", latitude: 30.25, longitude: 120.17))
@@ -156,7 +157,8 @@ final class WeatherViewModelLinkIsolationTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir(usAqi: 42))),
-                                  ensembleService: StubEnsemble(.failure(.badStatus(503))))
+                                  ensembleService: StubEnsemble(.failure(.badStatus(503))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity("杭州", latitude: 30.25, longitude: 120.17))
         await waitUntil { vm.airQuality != nil }
@@ -174,7 +176,8 @@ final class WeatherViewModelLinkIsolationTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.failure(.badStatus(503))),
-                                  ensembleService: StubEnsemble(.failure(.timeout("超时"))))
+                                  ensembleService: StubEnsemble(.failure(.timeout("超时"))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         await vm.addAndSelect(makeCity("杭州", latitude: 30.25, longitude: 120.17))
         try? await Task.sleep(nanoseconds: 200_000_000)
@@ -194,7 +197,8 @@ final class WeatherViewModelLinkIsolationTests: XCTestCase {
                                   store: try makeStore(),
                                   locationProvider: LocationProvider(),
                                   airService: StubAir(.success(makeAir(usAqi: 77))),
-                                  ensembleService: StubEnsemble(.success(makeForecast(memberCount: 2))))
+                                  ensembleService: StubEnsemble(.success(makeForecast(memberCount: 2))),
+                                  alarmService: OfflineNmcAlarmStub())
 
         let city = makeCity("杭州", latitude: 30.25, longitude: 120.17)
         await vm.addAndSelect(city)

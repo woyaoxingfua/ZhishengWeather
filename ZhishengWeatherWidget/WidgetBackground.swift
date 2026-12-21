@@ -54,16 +54,50 @@ struct WidgetBackgroundModifier<Background: View>: ViewModifier {
     }
 }
 
-/// 底色三档的背景视图（A3-5）：
-///   opaque → 实底 Theme.background；glass → 半透明；transparent → 全透明。
-/// 各尺寸视图经 `entry.backgroundStyle` 传入。
+/// 底色三档的背景视图（视觉差异鲜明、肉眼一眼可辨）：
+///   .glass       → 晴空/星夜天气氛围渐变（默认）
+///   .opaque      → 纯净高对比实底（浅白 / 深靛）
+///   .transparent → 柔光渐变 + 磨砂玻璃叠层
 extension WidgetBackgroundStyle {
-    var backgroundView: Color {
+    @ViewBuilder
+    func backgroundView(weatherCode: Int = -1,
+                        isDay: Bool = true,
+                        colorScheme: ColorScheme = .light) -> some View {
+        let isDark = (colorScheme == .dark)
         switch self {
-        case .opaque: return Theme.background
-        case .glass: return Theme.background.opacity(0.55)
-        case .transparent: return .clear
+        case .opaque:
+            isDark
+                ? Color(red: 0.08, green: 0.11, blue: 0.19)
+                : Color(red: 0.98, green: 0.99, blue: 1.0)
+        case .glass:
+            LinearGradient(
+                colors: isDark
+                    ? [Color(red: 0.08, green: 0.16, blue: 0.30),
+                       Color(red: 0.05, green: 0.09, blue: 0.18)]
+                    : [Color(red: 0.72, green: 0.87, blue: 0.99),
+                       Color(red: 0.90, green: 0.96, blue: 1.0)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .transparent:
+            ZStack {
+                LinearGradient(
+                    colors: isDark
+                        ? [Color(red: 0.14, green: 0.14, blue: 0.28),
+                           Color(red: 0.06, green: 0.12, blue: 0.24)]
+                        : [Color(red: 0.86, green: 0.90, blue: 0.98),
+                           Color(red: 0.95, green: 0.93, blue: 0.98)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Color.clear.background(.ultraThinMaterial)
+            }
         }
+    }
+
+    /// 无参数默认属性（保留旧调用点兼容）。
+    var backgroundView: some View {
+        backgroundView(weatherCode: -1, isDay: true, colorScheme: .light)
     }
 }
 

@@ -61,6 +61,6 @@ enum Theme {
 
     // MARK: - 圆角
 
-    /// 卡片圆角。
-    static let cornerRadius: CGFloat = 12
+    /// 卡片圆角（统一为现代圆润 18pt）。
+    static let cornerRadius: CGFloat = 18
 }
